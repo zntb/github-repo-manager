@@ -1,6 +1,7 @@
 import "server-only";
 import type { RemoteRepository, RepositoryLocator } from "../../lib/repository";
 import type { CommitSnapshot } from "../../lib/sync";
+import { allowedContents, evidenceLimit } from "./stack-paths";
 
 const api = "https://api.github.com";
 const apiVersion = "2026-03-10";
@@ -13,6 +14,15 @@ export interface GitHubUser {
   login: string;
   name: string | null;
 }
+
+export interface ContentEntry {
+  name: string;
+  path: string;
+  type: string;
+  size: number;
+}
+
+export type RepositoryContents = ContentEntry[] | { text: string; size: number };
 
 export type GitHubErrorCode = "auth" | "permission" | "unavailable" | "conflict" | "rate-limit" |
   "timeout" | "offline" | "upstream" | "invalid-response" | "empty";
@@ -244,6 +254,48 @@ export class GitHubClient {
       if (error instanceof GitHubFailure && error.code === "empty") return null;
       throw error;
     }
+  }
+
+  async contents(token: string, repository: RepositoryLocator, sha: string, path: string): Promise<RepositoryContents> {
+    if (!validOwner(repository.owner) || !validRepository(repository.name) || !validSha(sha) || !allowedContents(path)) {
+      throw new GitHubFailure("invalid-response");
+    }
+    const url = new URL(`/repos/${repository.owner}/${repository.name}/contents${path ? `/${path}` : ""}`, api);
+    url.searchParams.set("ref", sha);
+    const { data } = await this.get(token, url, (target) => target.href === url.href);
+    function size(value: unknown) {
+      if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new GitHubFailure("invalid-response");
+      return value;
+    }
+    if (Array.isArray(data)) {
+      if (data.length > 1000) throw new GitHubFailure("invalid-response");
+      return data.map(value => {
+        const row = object(value);
+        const name = nonEmpty(row.name, 255);
+        if (row.path !== (path ? `${path}/${name}` : name) || name.includes("/")) throw new GitHubFailure("invalid-response");
+        return { name, path: row.path, type: nonEmpty(row.type, 50), size: size(row.size) };
+      });
+    }
+    const row = object(data);
+    const bytes = size(row.size);
+    const content = optionalText(row.content, 80_000)?.replace(/[\r\n]/g, "") ?? "";
+    if (row.type !== "file" || row.path !== path || row.encoding !== "base64" ||
+      typeof row.content !== "string" || bytes > evidenceLimit || !/^[a-z\d+/]*={0,2}$/i.test(content)) {
+      throw new GitHubFailure("invalid-response");
+    }
+    const buffer = Buffer.from(content, "base64");
+    if (buffer.length !== bytes || buffer.toString("base64") !== content) throw new GitHubFailure("invalid-response");
+    return { text: new TextDecoder("utf-8", { fatal: true }).decode(buffer), size: bytes };
+  }
+
+  async languages(token: string, repository: RepositoryLocator) {
+    if (!validOwner(repository.owner) || !validRepository(repository.name)) throw new GitHubFailure("invalid-response");
+    const url = new URL(`/repos/${repository.owner}/${repository.name}/languages`, api);
+    const { data } = await this.get(token, url, (target) => target.href === url.href);
+    const languages = Object.entries(object(data));
+    if (languages.length > 100 || languages.some(([, count]) =>
+      typeof count !== "number" || !Number.isSafeInteger(count) || count < 0)) throw new GitHubFailure("invalid-response");
+    return languages.filter(([, count]) => count !== 0).map(([name]) => name);
   }
 
   private allowed(url: URL, allowed: Allowed) {

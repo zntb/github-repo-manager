@@ -1,20 +1,24 @@
 import "server-only";
 import { and, asc, desc, eq } from "drizzle-orm";
 import type { RemoteRepository } from "../../lib/repository";
+import type { Detection } from "../../lib/stack";
 import type { CommitSnapshot, SyncOutcome, SyncStatus } from "../../lib/sync";
 import { type AppDatabase } from "../db";
-import { credentials, repositories, repositoryCredentials, syncRecords } from "../db/schema";
+import { credentials, detections, repositories, repositoryCredentials, syncRecords } from "../db/schema";
 import { RequestError } from "../http";
 import { requireRepository } from "../repository-local";
 import { readSecret } from "../vault";
 import { GitHubFailure, github, type GitHubClient } from "./client";
+import { emptyDetection, reusableDetection, scanStack } from "./detector";
 
-type SnapshotClient = Pick<GitHubClient, "repository" | "latestCommit">;
+type SnapshotClient = Pick<GitHubClient, "repository" | "latestCommit"> & Partial<Pick<GitHubClient, "contents" | "languages">>;
 
 interface StagedRead {
   metadata?: RemoteRepository;
   commit?: CommitSnapshot | null;
   error?: GitHubFailure;
+  detection?: Detection;
+  scanFailure?: GitHubFailure;
 }
 
 interface Observation {
@@ -26,6 +30,12 @@ interface Observation {
 function githubError(error: unknown) {
   if (error instanceof GitHubFailure) return error;
   throw error;
+}
+
+function stageScore(result: StagedRead) {
+  if (result.commit !== undefined) return result.detection?.status === "partial" ? 3 : 4;
+  if (result.metadata) return 2;
+  return result.error?.code === "rate-limit" ? 1 : 0;
 }
 
 export async function readSnapshots(client: SnapshotClient, token: string, initial: RemoteRepository): Promise<StagedRead> {
@@ -76,28 +86,37 @@ function writeSnapshots(db: AppDatabase, initial: RemoteRepository & { id: strin
         continue;
       }
       tx.update(repositoryCredentials).set({
-        access: result.error?.code ?? "available",
+        access: (result.error ?? result.scanFailure)?.code ?? "available",
         checkedAt: at,
         ...(result.error ? {} : { lastSuccessAt: at }),
       }).where(link).run();
     }
     const staged = best?.result;
-    const complete = staged !== undefined && staged.commit !== undefined;
+    const commitVerified = staged !== undefined && staged.commit !== undefined;
+    const complete = commitVerified && staged.detection?.status !== "partial";
     const status: SyncStatus = complete ? "complete" : staged?.metadata ? "partial" :
       staged?.error?.code === "rate-limit" ? "deferred" : "failed";
     const message = complete ? staged.commit === null ? "GitHub confirmed the repository is empty." : "Repository refreshed." :
-      staged?.error?.message ?? "No GitHub credentials are linked.";
+      staged?.detection?.status === "partial" ? `Stack scan was partial.${staged.scanFailure ? ` ${staged.scanFailure.message}` : ""}` :
+        staged?.error?.message ?? "No GitHub credentials are linked.";
     if (staged?.metadata) tx.update(repositories).set(staged.metadata).where(eq(repositories.id, repositoryId)).run();
+    if (staged?.detection) {
+      const previous = tx.select().from(detections).where(eq(detections.repositoryId, repositoryId)).get();
+      if (staged.detection.status !== "partial" || staged.detection.evidence.length || !previous?.evidence.length) {
+        tx.insert(detections).values({ repositoryId, ...staged.detection })
+          .onConflictDoUpdate({ target: detections.repositoryId, set: staged.detection }).run();
+      }
+    }
     const update: Omit<typeof syncRecords.$inferInsert, "repositoryId"> = {
       status, message, attemptedAt, completedAt: complete ? at : existing?.completedAt,
       metadataCheckedAt: staged?.metadata ? at : existing?.metadataCheckedAt,
-      commitCheckedAt: complete ? at : existing?.commitCheckedAt,
-      commitState: complete ? staged.commit ? "current" : "empty" :
+      commitCheckedAt: commitVerified ? at : existing?.commitCheckedAt,
+      commitState: commitVerified ? staged.commit ? "current" : "empty" :
         existing && existing.commitState !== "unknown" ? "stale" : "unknown",
-      commitSha: complete ? staged.commit?.sha ?? null : existing?.commitSha,
-      commitSubject: complete ? staged.commit?.subject ?? null : existing?.commitSubject,
-      commitDate: complete ? staged.commit?.date ?? null : existing?.commitDate,
-      commitUrl: complete ? staged.commit?.url ?? null : existing?.commitUrl,
+      commitSha: commitVerified ? staged.commit?.sha ?? null : existing?.commitSha,
+      commitSubject: commitVerified ? staged.commit?.subject ?? null : existing?.commitSubject,
+      commitDate: commitVerified ? staged.commit?.date ?? null : existing?.commitDate,
+      commitUrl: commitVerified ? staged.commit?.url ?? null : existing?.commitUrl,
     };
     tx.insert(syncRecords).values({ repositoryId, ...update }).onConflictDoUpdate({ target: syncRecords.repositoryId, set: update }).run();
     return { repositoryId, status, message, attemptedAt };
@@ -109,6 +128,7 @@ const alternate = new Set(["auth", "permission", "unavailable", "rate-limit"]);
 async function runSync(db: AppDatabase, repositoryId: string, key: () => Buffer, client: SnapshotClient) {
   const attemptedAt = new Date().toISOString();
   const initial = requireRepository(db, repositoryId);
+  const previous = db.select().from(detections).where(eq(detections.repositoryId, repositoryId)).get();
   const linked = db.select({ id: credentials.id, revision: credentials.revision, secretId: credentials.secretId })
     .from(repositoryCredentials).innerJoin(credentials, eq(credentials.id, repositoryCredentials.credentialId))
     .where(eq(repositoryCredentials.repositoryId, repositoryId))
@@ -123,11 +143,20 @@ async function runSync(db: AppDatabase, repositoryId: string, key: () => Buffer,
     } catch (error) {
       if (!(error instanceof RequestError)) throw error;
     }
-    const result = token === undefined ? { error: new GitHubFailure("auth") } : await readSnapshots(client, token, initial);
+    const result: StagedRead = token === undefined ? { error: new GitHubFailure("auth") } : await readSnapshots(client, token, initial);
+    if (result.commit === null) result.detection = emptyDetection(new Date().toISOString());
+    if (token !== undefined && result.commit && result.metadata && client.contents && client.languages &&
+      !reusableDetection(previous, result.commit.sha)) {
+      const scan = await scanStack({ contents: client.contents.bind(client), languages: client.languages.bind(client) },
+        token, result.metadata, result.commit.sha);
+      result.detection = scan.detection;
+      result.scanFailure = scan.failure;
+    }
     const observation = { id: credential.id, revision: credential.revision, result };
     observations.push(observation);
-    if (!best || !result.error || (!best.result.metadata && result.metadata)) best = observation;
-    if (!result.error || !alternate.has(result.error.code)) break;
+    if (!best || stageScore(result) > stageScore(best.result)) best = observation;
+    const failure = result.error ?? result.scanFailure;
+    if (!failure || !alternate.has(failure.code)) break;
   }
   return writeSnapshots(db, initial, observations, best, attemptedAt);
 }

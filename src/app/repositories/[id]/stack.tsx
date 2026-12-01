@@ -6,11 +6,12 @@ import { useState, type FormEvent } from "react";
 import { effectiveStack, stackTags, type Detection, type Overrides } from "@/lib/stack";
 import { localApi } from "../../client-http";
 
-export function RepositoryStack({ repositoryId, detected, overrides, stale }: {
+export function RepositoryStack({ repositoryId, detected, overrides, stale, lastScan }: {
   repositoryId: string;
   detected?: Detection;
   overrides?: Overrides;
   stale: boolean;
+  lastScan?: string;
 }) {
   const router = useRouter();
   const [message, setMessage] = useState("");
@@ -41,6 +42,7 @@ export function RepositoryStack({ repositoryId, detected, overrides, stale }: {
           `${detected.status === "empty" ? "Empty repository" : detected.status === "partial" ? "Partial scan" : "Complete scan"}${stale ? " · stale evidence" : ""}`}</dd></div>
       </dl>
       {detected?.sourceSha && <p>Evidence commit <code>{detected.sourceSha}</code></p>}
+      {lastScan && <p>{lastScan}</p>}
       {detected && detected.evidence.length > 0 && <ul>
         {detected.evidence.map(({ path, signal, tag }) => (
           <li key={JSON.stringify([path, signal, tag])}><code>{path}</code> {signal} ({tag})</li>

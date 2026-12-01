@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { loadCatalogue } from "@/server/catalogue";
 import { database } from "@/server/db";
 import { linkedCredentials } from "@/server/github/credentials";
+import { detectorVersion } from "@/server/github/detector";
 import { repositorySyncRecords } from "@/server/github/sync";
 import { repositoryNotes } from "@/server/repository-local";
 import { repositorySetup } from "@/server/setup";
@@ -46,7 +47,9 @@ export default async function RepositoryPage({ params, searchParams }: {
       </nav>
       {section === "notes" ? <RepositoryNotes repositoryId={id} notes={repositoryNotes(id)} /> :
       section === "stack" ? <RepositoryStack repositoryId={id} detected={detected} overrides={stacks?.overrides.get(id)}
-        stale={Boolean(detected && sync && (sync.commitState === "stale" || detected.sourceSha !== sync.commitSha))} /> :
+        lastScan={sync?.message.startsWith("Stack scan") ? sync.message : undefined}
+        stale={Boolean(detected && sync && (sync.commitState === "stale" || detected.sourceSha !== sync.commitSha ||
+          detected.version !== detectorVersion))} /> :
       section === "setup" ? <RepositorySetup repositoryId={id} profiles={repositorySetup(id)} /> : <>
       <section className="panel" aria-labelledby="overview-heading">
         <h2 id="overview-heading">Overview</h2>

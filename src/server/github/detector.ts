@@ -1,0 +1,122 @@
+import "server-only";
+import type { RepositoryLocator } from "../../lib/repository";
+import { normalizeTag, rankTags, type Detection, type StackEvidence, type StackTag } from "../../lib/stack";
+import { GitHubFailure, type ContentEntry, type GitHubClient } from "./client";
+import { allowedFile, evidenceLimit, markerTags, safeDirectory, workspaceRoots } from "./stack-paths";
+
+export const detectorVersion = 1;
+const maxRequests = 22;
+const maxFiles = 18;
+const maxBytes = 256 * 1024;
+const maxWorkspaceDirs = 3;
+
+type EvidenceClient = Pick<GitHubClient, "contents" | "languages">;
+
+export function emptyDetection(checkedAt: string): Detection {
+  return { primary: "Unclassified", tags: [], evidence: [], sourceSha: null, version: detectorVersion, status: "empty", checkedAt };
+}
+
+export function reusableDetection(previous: Detection | undefined, sourceSha: string) {
+  return previous?.status === "complete" && previous.sourceSha === sourceSha && previous.version === detectorVersion;
+}
+
+function asObject(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid manifest data");
+  return value as Record<string, unknown>;
+}
+
+function manifestEvidence(entry: ContentEntry, content: string, hasTsConfig: boolean): StackEvidence[] {
+  const parsed = asObject(JSON.parse(content));
+  const result: StackEvidence[] = [];
+  function add(tag: StackTag, signal: string) { result.push({ path: entry.path, tag, signal }); }
+  if (entry.name === "package.json") {
+    const fields = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
+    const dependencies = new Set(fields.flatMap(field => parsed[field] === undefined ? [] : Object.keys(asObject(parsed[field]))));
+    if (dependencies.has("next")) add("Next.js", "Dependency next");
+    if (dependencies.has("react")) add("React", "Dependency react");
+    if (dependencies.has("typescript")) add("TypeScript", "Dependency typescript");
+    else if (!hasTsConfig) add("JavaScript", "JavaScript package manifest");
+  } else {
+    add("PHP", "PHP package manifest");
+    const required = parsed.require === undefined ? {} : asObject(parsed.require);
+    if (Object.hasOwn(required, "laravel/framework")) add("Laravel", "Dependency laravel/framework");
+  }
+  return result;
+}
+
+export async function scanStack(client: EvidenceClient, token: string, repository: RepositoryLocator, sourceSha: string) {
+  const evidence: StackEvidence[] = [];
+  let requests = 0;
+  let files = 0;
+  let bytes = 0;
+  let partial = false;
+  let stopped: GitHubFailure | undefined;
+
+  async function fetchContents(path: string) {
+    if (stopped || requests >= maxRequests) { partial = true; return undefined; }
+    requests++;
+    try { return await client.contents(token, repository, sourceSha, path); }
+    catch (error) {
+      partial = true;
+      if (error instanceof GitHubFailure && ["auth", "permission", "rate-limit", "offline"].includes(error.code)) stopped = error;
+      return undefined;
+    }
+  }
+
+  async function directory(path: string) {
+    const entries = await fetchContents(path);
+    if (!Array.isArray(entries)) { partial = true; return []; }
+    if (entries.length >= 1000) partial = true;
+    return [...entries].sort((a, b) => a.name < b.name ? -1 : a.name === b.name ? 0 : 1);
+  }
+
+  async function filesIn(entries: ContentEntry[]) {
+    const candidates = entries.filter(entry => allowedFile(entry.name));
+    const tsConfig = candidates.some(entry => entry.name === "tsconfig.json" && entry.type === "file" && entry.size <= evidenceLimit);
+    for (const entry of candidates) {
+      if (++files > maxFiles || entry.type !== "file" || entry.size > evidenceLimit || bytes + entry.size > maxBytes) {
+        partial = true;
+        continue;
+      }
+      bytes += entry.size;
+      if (Object.hasOwn(markerTags, entry.name)) {
+        evidence.push({ path: entry.path, tag: markerTags[entry.name], signal: "Marker file" });
+        continue;
+      }
+      const payload = await fetchContents(entry.path);
+      if (!payload || Array.isArray(payload) || payload.size !== entry.size) { partial = true; continue; }
+      try { evidence.push(...manifestEvidence(entry, payload.text, tsConfig)); }
+      catch { partial = true; }
+    }
+  }
+
+  const root = await directory("");
+  await filesIn(root);
+  let remaining = maxWorkspaceDirs;
+  for (const scope of workspaceRoots) {
+    if (!root.some(entry => entry.name === scope && entry.type === "dir")) continue;
+    const children = (await directory(scope)).filter(entry => entry.type === "dir");
+    const eligible = children.filter(entry => safeDirectory(entry.name));
+    if (eligible.length !== children.length || eligible.length > remaining) partial = true;
+    const selected = eligible.slice(0, remaining);
+    remaining -= selected.length;
+    for (const child of selected) await filesIn(await directory(child.path));
+  }
+  if (!evidence.length && !stopped && requests < maxRequests) {
+    try {
+      const languages = await client.languages(token, repository);
+      for (const tag of rankTags(languages.map(normalizeTag).filter((tag): tag is StackTag => Boolean(tag)))) {
+        evidence.push({ path: "GitHub languages", tag, signal: "Lower-confidence language inventory" });
+      }
+    } catch (error) {
+      partial = true;
+      if (error instanceof GitHubFailure) stopped = error;
+    }
+  }
+  const tags = rankTags(evidence.map(entry => entry.tag));
+  const detection: Detection = {
+    primary: tags[0] ?? "Unclassified", tags, evidence,
+    sourceSha, version: detectorVersion, status: partial ? "partial" : "complete", checkedAt: new Date().toISOString(),
+  };
+  return { detection, failure: stopped };
+}

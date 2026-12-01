@@ -49,7 +49,7 @@ export function installGitHubFixture() {
       const candidates = token === "github_pat_fixture_org" ? [renamed] :
         token === "github_pat_fixture_beta" ? [beta] : [core, extra, hidden];
       const repository = candidates.find(({ full_name }) =>
-        url.pathname === `/repos/${full_name}` || url.pathname === `/repos/${full_name}/commits`);
+        url.pathname === `/repos/${full_name}` || url.pathname.startsWith(`/repos/${full_name}/`));
       if (!repository) return Response.json({}, { status: 404 });
       const branch = state.branch ?? repository.default_branch;
       if (url.pathname.endsWith("/commits")) {
@@ -61,6 +61,23 @@ export function installGitHubFixture() {
         return Response.json([{ sha, html_url: `${repository.html_url}/commit/${sha}`,
           commit: { message: "Fixture commit\nSecond line", committer: { date: "2026-12-01T10:00:00Z" } } }]);
       }
+      if (url.pathname.endsWith("/languages")) return Response.json({});
+      if (url.pathname.includes("/contents")) {
+        if (url.searchParams.get("ref") !== (state.sha ?? "a".repeat(40))) throw new Error("Unpinned scan request");
+        const content = Buffer.from(JSON.stringify({ dependencies: { next: "16", react: "19" } }));
+        if (url.pathname.endsWith("/contents")) {
+          if (state.partialScan) return Response.json([{ name: "package.json", path: "package.json", type: "file", size: 1_000_000 }]);
+          return Response.json([
+            { name: "package.json", path: "package.json", type: "file", size: content.length },
+            { name: "tsconfig.json", path: "tsconfig.json", type: "file", size: 20 },
+          ]);
+        }
+        if (url.pathname.endsWith("/contents/package.json")) return Response.json({
+          path: "package.json", type: "file", size: content.length, encoding: "base64", content: content.toString("base64"),
+        });
+        throw new Error("Unexpected evidence path");
+      }
+      if (url.pathname !== `/repos/${repository.full_name}`) throw new Error("Unexpected repository request");
       return Response.json({ ...repository, default_branch: branch });
     }
     return Response.json({ message: "Forbidden" }, { status: 403 });
