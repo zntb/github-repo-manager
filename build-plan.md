@@ -135,8 +135,8 @@ Use temporary SQLite instances, synthetic secrets, a controllable clock where ne
 
 ## 15 — Deliver SQLite-consistent backup and restore
 
-- [ ] Add a documented local backup command using the SQLite backup API. Verify it captures committed writes with WAL active and contains local metadata and encrypted secret records.
-- [ ] Add a restore workflow targeting a stopped application and clean data directory. Validate the backup, run integrity checks, and apply checked-in migrations without racing a live writer. Verify restored annotations and vault access with the original passphrase.
+- [x] Add a documented local backup command using the SQLite backup API. Verify it captures committed writes with WAL active and contains local metadata and encrypted secret records.
+- [x] Add a restore workflow targeting a stopped application and clean data directory. Validate the backup, run integrity checks, and apply checked-in migrations without racing a live writer. Verify restored annotations and vault access with the original passphrase.
 - **Vitest** — Back up a database with live WAL writes, restore to a fresh path, apply migrations to an older fixture, and verify referential integrity and encrypted secret round trips.
 - **Playwright** — Launch against a restored database, browse restored notes and setup, and unlock and reveal one fixture value with the original passphrase.
 
@@ -166,3 +166,4 @@ Use temporary SQLite instances, synthetic secrets, a controllable clock where ne
 | 2026-12-01 | 12 | `e404f03` | TypeScript, ESLint, 29 Vitest tests, 13 Chromium Playwright tests, production build, and diff checks passed. Verified practical technology signals, bounded reads, version-aware reuse, and stale evidence after a partial scan. |
 | 2026-12-01 | 13 | `d9e96e7` | TypeScript, ESLint, 33 Vitest tests, 14 Chromium Playwright tests, production build, and diff checks passed. Verified 304 reuse and recovery, credential-scoped validators, bounded retry, rate-limit deferral, and restarting and retrying a mixed bulk result. |
 | 2026-12-01 | 14 | `fba267f` | TypeScript, ESLint, 34 Vitest tests, 15 Chromium Playwright tests, production build, and diff checks passed. Verified rewrap, session invalidation and expiry, cross-origin rejection, sanitized responses and logs, and raw SQLite and WAL files. |
+| 2026-12-01 | 15 | `56c236c` | TypeScript, ESLint, 36 Vitest tests, 16 Chromium Playwright tests, production build, and diff checks passed. Restored committed WAL data, upgraded a legacy backup, and opened encrypted data with the original passphrase. |
