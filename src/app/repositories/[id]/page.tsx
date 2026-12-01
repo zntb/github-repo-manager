@@ -1,0 +1,42 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { loadCatalogue } from "@/server/catalogue";
+
+function LocalDate({ value, fallback = "Unavailable" }: { value?: string | null; fallback?: string }) {
+  if (!value) return fallback;
+  const date = new Date(value);
+  return <time dateTime={value}>{new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date)}</time>;
+}
+
+export default async function RepositoryPage({ params }: { params: Promise<{ id: string }> }) {
+  await connection();
+  const { id } = await params;
+  const [repository] = loadCatalogue(id);
+  if (!repository) notFound();
+
+  return (
+    <>
+      <div className="page-heading"><h1>{repository.fullName}</h1><a href={repository.webUrl} rel="noreferrer">Open on GitHub</a></div>
+      <nav className="detail-nav" aria-label="Repository sections">
+        <Link href={`/repositories/${id}`} aria-current="page">Overview</Link>
+      </nav>
+      <section className="panel" aria-labelledby="overview-heading">
+        <h2 id="overview-heading">Overview</h2>
+        {repository.description && <p>{repository.description}</p>}
+        <dl className="facts">
+          <div><dt>Visibility</dt><dd>{repository.visibility}{repository.archived ? " · archived" : ""}{repository.fork ? " · fork" : ""}</dd></div>
+          <div><dt>GitHub access</dt><dd>{repository.access}</dd></div>
+          <div><dt>Default branch</dt><dd>{repository.defaultBranch || "Unavailable"}</dd></div>
+          <div><dt>Created on GitHub</dt><dd><LocalDate value={repository.githubCreatedAt} /></dd></div>
+          <div><dt>Modified on GitHub</dt><dd><LocalDate value={repository.githubUpdatedAt} /></dd></div>
+          <div><dt>Last pushed on GitHub</dt><dd><LocalDate value={repository.githubPushedAt} /></dd></div>
+          <div><dt>Latest default-branch commit date</dt><dd>Unavailable</dd></div>
+          <div><dt>Last local edit</dt><dd><LocalDate value={repository.localEditedAt} fallback="Never edited" /></dd></div>
+          <div><dt>Last sync attempt</dt><dd>Never synced</dd></div>
+          <div><dt>Last complete sync</dt><dd>Never synced</dd></div>
+        </dl>
+      </section>
+    </>
+  );
+}

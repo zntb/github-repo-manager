@@ -24,6 +24,9 @@ export function installGitHubFixture() {
   globalThis.fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input);
     if (url.hostname !== "api.github.com") return original(input, init);
+    const state = await readFile(`${process.env.REPO_MANAGER_DB_PATH}.github.json`, "utf8")
+      .then(JSON.parse, (error) => { if (error.code !== "ENOENT") throw error; return {}; });
+    if (state.offline) throw new TypeError("GitHub fixture is offline");
     const request = new Request(input, init);
     if (request.method !== "GET") throw new Error("Unexpected fixture request");
     const token = request.headers.get("authorization")?.slice("Bearer ".length);
@@ -50,3 +53,5 @@ export function installGitHubFixture() {
     return Response.json({ message: "Forbidden" }, { status: 403 });
   };
 }
+import { readFile } from "node:fs/promises";
+
