@@ -1,0 +1,80 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState, type FormEvent } from "react";
+import { localApi } from "../client-http";
+
+export interface Connection {
+  id: string;
+  label: string;
+  login: string;
+  ownerKind: "personal" | "organization";
+  resourceOwner: string;
+  validation: string;
+}
+
+export default function ConnectionsPage() {
+  const [connections, setConnections] = useState<Connection[]>();
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    localApi<Connection[]>("/api/credentials").then(setConnections)
+      .catch(() => setMessage("The saved credentials could not be loaded."));
+  }, []);
+
+  async function connect(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    setPending(true);
+    setMessage("");
+    try {
+      setConnections(await localApi<Connection[]>("/api/credentials", Object.fromEntries(new FormData(form))));
+      form.reset();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "The credential could not be saved.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <>
+      <h1>GitHub connections</h1>
+      <section className="panel" aria-labelledby="saved-credentials">
+        <h2 id="saved-credentials">Saved credentials</h2>
+        {!connections ? <p role="status">Loading credentials…</p> : connections.length === 0 ? <p>No credentials saved.</p> : (
+          <ul className="record-list">
+            {connections.map((connection) => (
+              <li key={connection.id}>
+                <strong>{connection.label}</strong>
+                <span>{connection.login} · {connection.resourceOwner} ({connection.ownerKind})</span>
+                <span>{connection.validation === "empty" ? "No repositories returned during validation" : "Discovery access observed"}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section className="panel" aria-labelledby="add-credential">
+        <h2 id="add-credential">Add a credential</h2>
+        <p>Unlock the <Link href="/vault">vault</Link> before you connect. Create a fine-grained personal access token with Metadata read and Contents read.</p>
+        <p>Select the repositories the token needs. Organizations may require approval before a token can read private repositories. Add separate tokens for other resource owners or repository selections.</p>
+        <form className="form-stack" onSubmit={connect}>
+          <label htmlFor="credential-label">Credential label</label>
+          <input id="credential-label" name="label" required maxLength={100} />
+          <label htmlFor="owner-kind">Scope type</label>
+          <select id="owner-kind" name="ownerKind">
+            <option value="personal">Personal account</option>
+            <option value="organization">Organization</option>
+          </select>
+          <label htmlFor="resource-owner">Resource owner</label>
+          <input id="resource-owner" name="resourceOwner" required maxLength={100} />
+          <label htmlFor="github-token">Fine-grained GitHub token</label>
+          <input id="github-token" name="token" autoComplete="off" type="password" required maxLength={500} />
+          {message && <p role="alert">{message}</p>}
+          <button type="submit" disabled={pending}>{pending ? "Checking credential…" : "Connect credential"}</button>
+        </form>
+      </section>
+    </>
+  );
+}

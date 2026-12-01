@@ -28,6 +28,11 @@ a { color: var(--accent); }
 .empty p { margin: .55rem 0 0; color: var(--muted); line-height: 1.5; }
 .panel { background: var(--surface); border: 1px solid var(--rule); padding: 1.5rem; }
 .panel h2 { font-size: 1.25rem; margin: 0 0 1rem; }
+.panel + .panel { margin-top: 1rem; }
+.panel > p { max-width: 70ch; line-height: 1.5; }
+.record-list { list-style: none; padding: 0; margin: 0; }
+.record-list li { padding: .8rem 0; border-top: 1px solid var(--rule); display: flex; flex-wrap: wrap; align-items: baseline; gap: .45rem 1rem; }
+.record-list span { color: var(--muted); }
 .form-stack { display: grid; justify-items: start; gap: .65rem; }
 .form-stack p { margin: 0 0 .4rem; max-width: 60ch; color: var(--muted); }
 input, button, select, textarea { font: inherit; }

@@ -1,8 +1,10 @@
 import "../scripts/next-env.mjs";
 import { createServer } from "node:http";
 import next from "next";
+import { installGitHubFixture } from "./github-fixture.mjs";
 
 const hostname = "127.0.0.1";
+installGitHubFixture();
 const server = createServer();
 await new Promise((resolve, reject) => {
   server.once("error", reject);
