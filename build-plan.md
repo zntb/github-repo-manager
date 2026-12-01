@@ -75,8 +75,8 @@ Use temporary SQLite instances, synthetic secrets, a controllable clock where ne
 
 ## 07 — Add offline notes and permanent local removal
 
-- [ ] Add migrated note storage and create, edit, and delete multiple plain-text notes per repository with title, body, and timestamps. Update the local edit timestamp independently of remote metadata. Render user and GitHub text as data.
-- [ ] Add explicit confirmation for permanent local repository removal. Use a single transaction to delete dependent links, repository-scoped validators, notes, setup data, stack overrides, and repository secrets as those features land. Preserve the account and credentials. Extend removal tests when new dependent tables are introduced.
+- [x] Add migrated note storage and create, edit, and delete multiple plain-text notes per repository with title, body, and timestamps. Update the local edit timestamp independently of remote metadata. Render user and GitHub text as data.
+- [x] Add explicit confirmation for permanent local repository removal. Use a single transaction to delete dependent links, repository-scoped validators, notes, setup data, stack overrides, and repository secrets as those features land. Preserve the account and credentials. Extend removal tests when new dependent tables are introduced.
 - **Vitest** — Verify note validation, persisted timestamps, transactional cascade and rollback, and preservation of shared credential records.
 - **Playwright** — With GitHub offline and the vault locked, create, edit, and delete notes. Cancel local removal, then confirm it and verify catalogue and detail behavior.
 
@@ -158,3 +158,4 @@ Use temporary SQLite instances, synthetic secrets, a controllable clock where ne
 | 2026-12-01 | 04 | `7be06cc` | TypeScript, ESLint, 11 Vitest tests, 4 Chromium Playwright tests, production build, and diff checks passed. Browser fixtures covered two logins and two scopes for one login. |
 | 2026-12-01 | 05 | `b926dcf` | TypeScript, ESLint, 13 Vitest tests, 5 Chromium Playwright tests, production build, and diff checks passed. Verified preview-only discovery, across-page selection, direct lookup, and stable-ID reimport. |
 | 2026-12-01 | 06 | `6a455e8` | TypeScript, ESLint, 18 Vitest tests, 6 Chromium Playwright tests, production build, and diff checks passed. Verified sorting, grouping, filters, and overview navigation against an offline GitHub fixture. |
+| 2026-12-01 | 07 | `0e1d022` | TypeScript, ESLint, 19 Vitest tests, 7 Chromium Playwright tests, production build, and diff checks passed. Verified offline note edits and transactional deletion including rollback. |
