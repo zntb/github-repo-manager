@@ -96,8 +96,8 @@ Use temporary SQLite instances, synthetic secrets, a controllable clock where ne
 
 ## 10 — Manage credential replacement, preference, and disconnect
 
-- [ ] Add replacement that validates the token against the original stable account ID and configured discovery path before atomically updating encrypted storage. Reset credential access state and invalidate credential-scoped HTTP validators and snapshots. Assign each credential a revision for stale sync-write guards.
-- [ ] Add optional per-repository credential preference, with last success as the default priority. On local disconnect remove the encrypted token and access links, and keep the repository, annotations, and other linked credentials. Display local-only status when the last link is removed. Explain that terminal access outcomes reflect what GitHub confirmed and that disconnect only removes local access.
+- [x] Add replacement that validates the token against the original stable account ID and configured discovery path before atomically updating encrypted storage. Reset credential access state and invalidate credential-scoped HTTP validators and snapshots. Assign each credential a revision for stale sync-write guards.
+- [x] Add optional per-repository credential preference, with last success as the default priority. On local disconnect remove the encrypted token and access links, and keep the repository, annotations, and other linked credentials. Display local-only status when the last link is removed. Explain that terminal access outcomes reflect what GitHub confirmed and that disconnect only removes local access.
 - **Vitest** — Reject replacement for a different account, verify validator invalidation and revision changes, and cover link isolation and local-only transitions.
 - **Playwright** — Replace a credential, set a preferred link, disconnect credentials one at a time, and verify the surviving link and final local-only record retain its notes.
 
@@ -161,3 +161,4 @@ Use temporary SQLite instances, synthetic secrets, a controllable clock where ne
 | 2026-12-01 | 07 | `0e1d022` | TypeScript, ESLint, 19 Vitest tests, 7 Chromium Playwright tests, production build, and diff checks passed. Verified offline note edits and transactional deletion including rollback. |
 | 2026-12-01 | 08 | `1cba347` | TypeScript, ESLint, 20 Vitest tests, 8 Chromium Playwright tests, production build, and diff checks passed. Verified offline setup, no-store secret reads, clipboard copy, masking, and dependent secret deletion. |
 | 2026-12-01 | 09 | `19fae91` | TypeScript, ESLint, 22 Vitest tests, 10 Chromium Playwright tests, production build, and diff checks passed. Browser tests use the compiled app and verify manual overrides, reimport preservation, and disabled credential forms before hydration. |
+| 2026-12-01 | 10 | `ad1db1a` | TypeScript, ESLint, 23 Vitest tests, 11 Chromium Playwright tests, production build, and diff checks passed. Verified credential revisions, validator invalidation, preference, and note preservation after disconnect. |
