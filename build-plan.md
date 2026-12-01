@@ -82,8 +82,8 @@ Use temporary SQLite instances, synthetic secrets, a controllable clock where ne
 
 ## 08 — Add structured setup profiles and encrypted values
 
-- [ ] Add named per-repository profiles, installation and development commands, runtime names and versions, and environment variable records. Enforce unique profile labels per repository and unique validated variable names per profile in SQLite and at input boundaries. Label example values as non-secret placeholders. Render commands as copyable plain text.
-- [ ] Store an actual value in a separate encrypted secret record. Require unlock for saving, revealing, or copying it. Use a same-origin POST and a no-store response for one deliberate reveal or copy. Show presence metadata in ordinary responses, mask by default, and clear the rendered value on view close or vault lock, including idle expiry. Delete orphaned secrets transactionally.
+- [x] Add named per-repository profiles, installation and development commands, runtime names and versions, and environment variable records. Enforce unique profile labels per repository and unique validated variable names per profile in SQLite and at input boundaries. Label example values as non-secret placeholders. Render commands as copyable plain text.
+- [x] Store an actual value in a separate encrypted secret record. Require unlock for saving, revealing, or copying it. Use a same-origin POST and a no-store response for one deliberate reveal or copy. Show presence metadata in ordinary responses, mask by default, and clear the rendered value on view close or vault lock, including idle expiry. Delete orphaned secrets transactionally.
 - **Vitest** — Cover validation and uniqueness, atomic secret changes and deletion, masked DTOs, locked access rejection, and no-store responses.
 - **Playwright** — Create Development and Production profiles offline, edit commands and runtime versions, save an actual value, and verify reveal, copy, remasking, and local operations while GitHub is offline.
 
@@ -159,3 +159,4 @@ Use temporary SQLite instances, synthetic secrets, a controllable clock where ne
 | 2026-12-01 | 05 | `b926dcf` | TypeScript, ESLint, 13 Vitest tests, 5 Chromium Playwright tests, production build, and diff checks passed. Verified preview-only discovery, across-page selection, direct lookup, and stable-ID reimport. |
 | 2026-12-01 | 06 | `6a455e8` | TypeScript, ESLint, 18 Vitest tests, 6 Chromium Playwright tests, production build, and diff checks passed. Verified sorting, grouping, filters, and overview navigation against an offline GitHub fixture. |
 | 2026-12-01 | 07 | `0e1d022` | TypeScript, ESLint, 19 Vitest tests, 7 Chromium Playwright tests, production build, and diff checks passed. Verified offline note edits and transactional deletion including rollback. |
+| 2026-12-01 | 08 | `1cba347` | TypeScript, ESLint, 20 Vitest tests, 8 Chromium Playwright tests, production build, and diff checks passed. Verified offline setup, no-store secret reads, clipboard copy, masking, and dependent secret deletion. |
