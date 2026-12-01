@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { filterCatalogue, groupCatalogue, readFilters, sortFields, type CatalogueEntry } from "@/lib/catalogue";
 import { loadCatalogue } from "@/server/catalogue";
+import { database } from "@/server/db";
+import { bulkSummary } from "@/server/github/bulk";
+import { BulkSync } from "./bulk-sync";
 
 function RepositoryList({ entries }: { entries: CatalogueEntry[] }) {
   return (
@@ -71,6 +74,7 @@ export default async function CataloguePage({ searchParams }: {
               <section className="table-wrap" aria-label={stack} key={stack}><h2>{stack}</h2><RepositoryList entries={rows} /></section>
             ))
           ) : <div className="table-wrap"><RepositoryList entries={entries} /></div>}
+          <BulkSync linked={catalogue.filter(entry => entry.accounts.length > 0).map(entry => entry.id)} summary={bulkSummary(database())} />
         </>
       )}
     </>

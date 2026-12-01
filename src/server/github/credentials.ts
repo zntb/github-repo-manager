@@ -65,7 +65,7 @@ export async function connectCredential(request: NextRequest, fields: Record<str
     });
     return credentialDtoList();
   } catch (error) {
-    if (error instanceof GitHubFailure) throw new RequestError(422, error.message);
+    if (GitHubFailure.is(error)) throw new RequestError(422, error.message);
     throw error;
   }
 }
@@ -78,6 +78,7 @@ export function replaceCredentialRecord(db: AppDatabase, previous: Credential, u
     if (account?.nodeId !== user.nodeId) throw new RequestError(400, "The replacement token belongs to a different GitHub account.");
     const changed = tx.update(credentials).set({
       revision: previous.revision + 1, validatedAt: new Date().toISOString(),
+      rateLimitedUntil: null,
       validation: observed ? "observed" : "empty",
       resourceOwner: previous.ownerKind === "personal" ? user.login : previous.resourceOwner,
     }).where(and(eq(credentials.id, previous.id), eq(credentials.revision, previous.revision))).run();
@@ -119,7 +120,7 @@ export async function manageCredential(request: NextRequest, fields: Record<stri
     replaceCredentialRecord(db, saved, user, token, session.key, result.observed);
     return credentialDtoList();
   } catch (error) {
-    if (error instanceof GitHubFailure) throw new RequestError(422, error.message);
+    if (GitHubFailure.is(error)) throw new RequestError(422, error.message);
     throw error;
   }
 }

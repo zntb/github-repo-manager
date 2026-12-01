@@ -20,6 +20,12 @@ const hidden = repo("alpha", "hidden", "node-hidden");
 const renamed = repo("workspace", "core-renamed", "node-core", "private");
 const beta = repo("beta", "public", "node-beta");
 
+function conditionalFixture(request, etag, data) {
+  const headers = { etag };
+  return request.headers.get("if-none-match") === etag
+    ? new Response(null, { status: 304, headers }) : Response.json(data, { headers });
+}
+
 export function installGitHubFixture() {
   const original = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
@@ -51,6 +57,9 @@ export function installGitHubFixture() {
       const repository = candidates.find(({ full_name }) =>
         url.pathname === `/repos/${full_name}` || url.pathname.startsWith(`/repos/${full_name}/`));
       if (!repository) return Response.json({}, { status: 404 });
+      if (state.rateLimit === repository.full_name) {
+        return Response.json({}, { status: 429, headers: { "retry-after": "1" } });
+      }
       const branch = state.branch ?? repository.default_branch;
       if (url.pathname.endsWith("/commits")) {
         if (state.commitDelay) await new Promise(resolve => setTimeout(resolve, state.commitDelay));
@@ -58,7 +67,7 @@ export function installGitHubFixture() {
         if (state.failCommits || url.searchParams.get("sha") !== branch) return Response.json({}, { status: 404 });
         if (url.searchParams.get("per_page") !== "1") throw new Error("Unbounded commit request");
         const sha = state.sha ?? "a".repeat(40);
-        return Response.json([{ sha, html_url: `${repository.html_url}/commit/${sha}`,
+        return conditionalFixture(request, `"commit-${sha}"`, [{ sha, html_url: `${repository.html_url}/commit/${sha}`,
           commit: { message: "Fixture commit\nSecond line", committer: { date: "2026-12-01T10:00:00Z" } } }]);
       }
       if (url.pathname.endsWith("/languages")) return Response.json({});
@@ -66,7 +75,9 @@ export function installGitHubFixture() {
         if (url.searchParams.get("ref") !== (state.sha ?? "a".repeat(40))) throw new Error("Unpinned scan request");
         const content = Buffer.from(JSON.stringify({ dependencies: { next: "16", react: "19" } }));
         if (url.pathname.endsWith("/contents")) {
-          if (state.partialScan) return Response.json([{ name: "package.json", path: "package.json", type: "file", size: 1_000_000 }]);
+          if (state.partialScan || state.partialFor === repository.full_name) {
+            return Response.json([{ name: "package.json", path: "package.json", type: "file", size: 1_000_000 }]);
+          }
           return Response.json([
             { name: "package.json", path: "package.json", type: "file", size: content.length },
             { name: "tsconfig.json", path: "tsconfig.json", type: "file", size: 20 },
@@ -78,7 +89,7 @@ export function installGitHubFixture() {
         throw new Error("Unexpected evidence path");
       }
       if (url.pathname !== `/repos/${repository.full_name}`) throw new Error("Unexpected repository request");
-      return Response.json({ ...repository, default_branch: branch });
+      return conditionalFixture(request, `"metadata-${repository.node_id}-${branch}"`, { ...repository, default_branch: branch });
     }
     return Response.json({ message: "Forbidden" }, { status: 403 });
   };

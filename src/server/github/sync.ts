@@ -4,11 +4,11 @@ import type { RemoteRepository } from "../../lib/repository";
 import type { Detection } from "../../lib/stack";
 import type { CommitSnapshot, SyncOutcome, SyncStatus } from "../../lib/sync";
 import { type AppDatabase } from "../db";
-import { credentials, detections, repositories, repositoryCredentials, syncRecords } from "../db/schema";
+import { credentials, detections, repositories, repositoryCredentials, syncRecords, validators } from "../db/schema";
 import { RequestError } from "../http";
 import { requireRepository } from "../repository-local";
 import { readSecret } from "../vault";
-import { GitHubFailure, github, type GitHubClient } from "./client";
+import { GitHubFailure, github, type GitHubClient, type SnapshotCache, type SnapshotValidator } from "./client";
 import { emptyDetection, reusableDetection, scanStack } from "./detector";
 
 type SnapshotClient = Pick<GitHubClient, "repository" | "latestCommit"> & Partial<Pick<GitHubClient, "contents" | "languages">>;
@@ -25,10 +25,11 @@ interface Observation {
   id: string;
   revision: number;
   result: StagedRead;
+  validation: SnapshotValidator[];
 }
 
 function githubError(error: unknown) {
-  if (error instanceof GitHubFailure) return error;
+  if (GitHubFailure.is(error)) return error;
   throw error;
 }
 
@@ -38,25 +39,25 @@ function stageScore(result: StagedRead) {
   return result.error?.code === "rate-limit" ? 1 : 0;
 }
 
-export async function readSnapshots(client: SnapshotClient, token: string, initial: RemoteRepository): Promise<StagedRead> {
+export async function readSnapshots(client: SnapshotClient, token: string, initial: RemoteRepository, cache?: SnapshotCache): Promise<StagedRead> {
   let metadata: RemoteRepository | undefined;
-  async function fetchMetadata() {
-    const next = await client.repository(token, metadata ?? initial);
+  async function fetchMetadata(refresh = false) {
+    const next = await client.repository(token, metadata ?? initial, refresh ? undefined : cache);
     if (next.nodeId !== initial.nodeId) throw new GitHubFailure("unavailable");
     return next;
   }
   try {
     metadata = await fetchMetadata();
     try {
-      return { metadata, commit: await client.latestCommit(token, metadata) };
+      return { metadata, commit: await client.latestCommit(token, metadata, cache) };
     } catch (error) {
       const failure = githubError(error);
       if (failure.code !== "unavailable") throw failure;
-      const refreshed = await fetchMetadata();
+      const refreshed = await fetchMetadata(true);
       const changed = refreshed.defaultBranch !== metadata.defaultBranch || refreshed.fullName !== metadata.fullName;
       metadata = refreshed;
       if (!changed) throw failure;
-      return { metadata, commit: await client.latestCommit(token, metadata) };
+      return { metadata, commit: await client.latestCommit(token, metadata, cache) };
     }
   } catch (error) {
     return { metadata, error: githubError(error) };
@@ -85,11 +86,21 @@ function writeSnapshots(db: AppDatabase, initial: RemoteRepository & { id: strin
         if (observation === best) throw new RequestError(409, "A linked credential changed during refresh. Try again.");
         continue;
       }
+      const failure = result.error ?? result.scanFailure;
       tx.update(repositoryCredentials).set({
-        access: (result.error ?? result.scanFailure)?.code ?? "available",
+        access: failure?.code ?? "available",
         checkedAt: at,
-        ...(result.error ? {} : { lastSuccessAt: at }),
+        ...(failure ? {} : { lastSuccessAt: at }),
       }).where(link).run();
+      if (failure?.code === "rate-limit") {
+        const delay = failure.retryAt ?? Date.now() + 60_000;
+        tx.update(credentials).set({ rateLimitedUntil: delay }).where(eq(credentials.id, id)).run();
+      }
+      for (const entry of observation.validation) {
+        tx.insert(validators).values({ ...entry, repositoryId, credentialId: id, credentialRevision: revision })
+          .onConflictDoUpdate({ target: [validators.credentialId, validators.credentialRevision, validators.endpoint,
+            validators.representation, validators.repositoryId], set: { etag: entry.etag, snapshot: entry.snapshot } }).run();
+      }
     }
     const staged = best?.result;
     const commitVerified = staged !== undefined && staged.commit !== undefined;
@@ -125,11 +136,25 @@ function writeSnapshots(db: AppDatabase, initial: RemoteRepository & { id: strin
 
 const alternate = new Set(["auth", "permission", "unavailable", "rate-limit"]);
 
+function cacheFor(db: AppDatabase, repositoryId: string, credentialId: string, revision: number) {
+  const validation: SnapshotValidator[] = [];
+  const cache: SnapshotCache = {
+    read: (endpoint, representation) => db.select().from(validators).where(and(
+      eq(validators.repositoryId, repositoryId), eq(validators.credentialId, credentialId),
+      eq(validators.credentialRevision, revision), eq(validators.endpoint, endpoint),
+      eq(validators.representation, representation),
+    )).get(),
+    stage: (entry) => validation.push(entry),
+  };
+  return { cache, validation };
+}
+
 async function runSync(db: AppDatabase, repositoryId: string, key: () => Buffer, client: SnapshotClient) {
   const attemptedAt = new Date().toISOString();
   const initial = requireRepository(db, repositoryId);
   const previous = db.select().from(detections).where(eq(detections.repositoryId, repositoryId)).get();
-  const linked = db.select({ id: credentials.id, revision: credentials.revision, secretId: credentials.secretId })
+  const linked = db.select({ id: credentials.id, revision: credentials.revision, secretId: credentials.secretId,
+    rateLimitedUntil: credentials.rateLimitedUntil })
     .from(repositoryCredentials).innerJoin(credentials, eq(credentials.id, repositoryCredentials.credentialId))
     .where(eq(repositoryCredentials.repositoryId, repositoryId))
     .orderBy(desc(repositoryCredentials.preferred), desc(repositoryCredentials.lastSuccessAt), asc(credentials.id)).all();
@@ -137,13 +162,21 @@ async function runSync(db: AppDatabase, repositoryId: string, key: () => Buffer,
   let best: Observation | undefined;
   for (const credential of linked) {
     const dataKey = key();
+    const { cache, validation } = cacheFor(db, repositoryId, credential.id, credential.revision);
+    if (credential.rateLimitedUntil && credential.rateLimitedUntil > Date.now()) {
+      const observation = { id: credential.id, revision: credential.revision, validation,
+        result: { error: new GitHubFailure("rate-limit", undefined, credential.rateLimitedUntil) } };
+      observations.push(observation);
+      if (!best || stageScore(observation.result) > stageScore(best.result)) best = observation;
+      continue;
+    }
     let token: string | undefined;
     try {
       token = readSecret(db, dataKey, credential.secretId, `credential:${credential.id}:token`);
     } catch (error) {
       if (!(error instanceof RequestError)) throw error;
     }
-    const result: StagedRead = token === undefined ? { error: new GitHubFailure("auth") } : await readSnapshots(client, token, initial);
+    const result: StagedRead = token === undefined ? { error: new GitHubFailure("auth") } : await readSnapshots(client, token, initial, cache);
     if (result.commit === null) result.detection = emptyDetection(new Date().toISOString());
     if (token !== undefined && result.commit && result.metadata && client.contents && client.languages &&
       !reusableDetection(previous, result.commit.sha)) {
@@ -152,7 +185,7 @@ async function runSync(db: AppDatabase, repositoryId: string, key: () => Buffer,
       result.detection = scan.detection;
       result.scanFailure = scan.failure;
     }
-    const observation = { id: credential.id, revision: credential.revision, result };
+    const observation = { id: credential.id, revision: credential.revision, result, validation };
     observations.push(observation);
     if (!best || stageScore(result) > stageScore(best.result)) best = observation;
     const failure = result.error ?? result.scanFailure;

@@ -88,7 +88,7 @@ export async function discoveryAction(request: NextRequest, fields: Record<strin
           persistImport(database(), credential.id, credential.revision, entry);
           saved.push(entry.nodeId);
         } catch (error) {
-          if (!(error instanceof GitHubFailure)) throw error;
+          if (!(GitHubFailure.is(error))) throw error;
           errors.push({ nodeId: candidate.nodeId, message: error.message });
           if (error.code === "rate-limit" || error.code === "auth" || error.code === "offline") break;
         }
@@ -97,7 +97,7 @@ export async function discoveryAction(request: NextRequest, fields: Record<strin
     }
     throw new RequestError(400, "Choose a discovery or import action.");
   } catch (error) {
-    if (error instanceof GitHubFailure) throw new RequestError(422, error.message);
+    if (GitHubFailure.is(error)) throw new RequestError(422, error.message);
     throw error;
   }
 }

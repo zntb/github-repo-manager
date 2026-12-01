@@ -64,6 +64,7 @@ a { color: var(--accent); }
 .note h4 { margin: 0; }
 .secret-value { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .client-form-fields { display: contents; }
+.bulk-panel { margin-top: 1.5rem; }
 .form-stack { display: grid; justify-items: start; gap: .65rem; }
 .form-stack p { margin: 0 0 .4rem; max-width: 60ch; color: var(--muted); }
 input, button, select, textarea { font: inherit; }

@@ -58,7 +58,7 @@ export async function scanStack(client: EvidenceClient, token: string, repositor
     try { return await client.contents(token, repository, sourceSha, path); }
     catch (error) {
       partial = true;
-      if (error instanceof GitHubFailure && ["auth", "permission", "rate-limit", "offline"].includes(error.code)) stopped = error;
+      if (GitHubFailure.is(error) && ["auth", "permission", "rate-limit", "offline"].includes(error.code)) stopped = error;
       return undefined;
     }
   }
@@ -110,7 +110,7 @@ export async function scanStack(client: EvidenceClient, token: string, repositor
       }
     } catch (error) {
       partial = true;
-      if (error instanceof GitHubFailure) stopped = error;
+      if (GitHubFailure.is(error)) stopped = error;
     }
   }
   const tags = rankTags(evidence.map(entry => entry.tag));

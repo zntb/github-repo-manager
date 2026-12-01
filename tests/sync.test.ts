@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { expect, test } from "vitest";
 import type { RemoteRepository } from "../src/lib/repository";
 import { openDatabase } from "../src/server/db";
-import { accounts, credentials, repositories, repositoryCredentials, secrets, syncRecords } from "../src/server/db/schema";
+import { accounts, credentials, repositories, repositoryCredentials, secrets, syncRecords, validators } from "../src/server/db/schema";
 import { GitHubClient, GitHubFailure } from "../src/server/github/client";
 import { readSnapshots, syncRepository } from "../src/server/github/sync";
 import { repositoryLocalAction, repositoryNotes } from "../src/server/repository-local";
@@ -98,5 +98,30 @@ test("discards remote writes after a credential revision changes while a job is 
     await expect(first).rejects.toThrow(/credential changed/);
     expect(orm.select().from(syncRecords).all()).toEqual([]);
     expect(orm.select().from(repositories).get()?.description).toBeNull();
+  } finally { client.close(); }
+});
+
+test("persists reusable snapshots under the credential revision without transferring validators to fallback credentials", async () => {
+  const { orm, client, key } = seed();
+  try {
+    let denyPreferred = false;
+    const headers: Array<[string | null, string | null]> = [];
+    const adapter = new GitHubClient(async (_url, init) => {
+      const request = new Headers(init?.headers);
+      const auth = request.get("authorization");
+      const etag = request.get("if-none-match");
+      headers.push([auth, etag]);
+      if (denyPreferred && auth === "Bearer preferred") return Response.json({}, { status: 403 });
+      return Response.json({ ...fixtureRepository, node_id: "stable", name: "test", owner: { login: "alpha" },
+        full_name: "alpha/test", html_url: initial.webUrl }, { headers: { etag: '"verified"' } });
+    });
+    const remote = { repository: adapter.repository.bind(adapter), latestCommit: async () => commit };
+    expect((await syncRepository(orm, "local", key, remote)).status).toBe("complete");
+    denyPreferred = true;
+    expect((await syncRepository(orm, "local", key, remote)).status).toBe("complete");
+    expect(headers).toEqual([["Bearer preferred", null], ["Bearer preferred", '"verified"'], ["Bearer alternate", null]]);
+    expect(orm.select().from(validators).all()).toMatchObject([
+      { credentialId: "preferred", credentialRevision: 1 }, { credentialId: "alternate", credentialRevision: 1 },
+    ]);
   } finally { client.close(); }
 });

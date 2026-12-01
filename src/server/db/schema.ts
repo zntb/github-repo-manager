@@ -42,6 +42,7 @@ export const credentials = sqliteTable("github_credential", {
   revision: integer().notNull().default(1),
   validation: text().notNull(),
   validatedAt: text("validated_at").notNull(),
+  rateLimitedUntil: integer("rate_limited_until"),
 }, (table) => [
   index("credential_account").on(table.accountId),
   check("credential_owner_kind", sql`${table.ownerKind} in ('personal', 'organization')`),
@@ -162,3 +163,11 @@ export const syncRecords = sqliteTable("repository_sync", {
   check("sync_outcome_status", sql`${table.status} in ('complete', 'partial', 'failed', 'deferred')`),
   check("sync_commit_state", sql`${table.commitState} in ('unknown', 'current', 'stale', 'empty')`),
 ]);
+
+export const bulkResults = sqliteTable("bulk_sync_result", {
+  repositoryId: text("repository_id").primaryKey().notNull().references(() => repositories.id, { onDelete: "cascade" }),
+  position: integer().notNull(),
+  status: text().$type<SyncStatus>().notNull(),
+  message: text().notNull(),
+  attemptedAt: text("attempted_at").notNull(),
+}, (table) => [check("bulk_outcome_status", sql`${table.status} in ('complete', 'partial', 'failed', 'deferred')`)]);

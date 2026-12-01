@@ -1,10 +1,12 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import type { RemoteRepository, RepositoryLocator } from "../../lib/repository";
 import type { CommitSnapshot } from "../../lib/sync";
 import { allowedContents, evidenceLimit } from "./stack-paths";
 
 const api = "https://api.github.com";
 const apiVersion = "2026-03-10";
+const accept = "application/vnd.github+json";
 const redirects = new Set([301, 302, 303, 307, 308]);
 
 export type ResourceKind = "personal" | "organization";
@@ -24,6 +26,18 @@ export interface ContentEntry {
 
 export type RepositoryContents = ContentEntry[] | { text: string; size: number };
 
+export interface SnapshotValidator {
+  endpoint: string;
+  representation: string;
+  etag: string;
+  snapshot: unknown;
+}
+
+export interface SnapshotCache {
+  read(endpoint: string, representation: string): SnapshotValidator | undefined;
+  stage(entry: SnapshotValidator): void;
+}
+
 export type GitHubErrorCode = "auth" | "permission" | "unavailable" | "conflict" | "rate-limit" |
   "timeout" | "offline" | "upstream" | "invalid-response" | "empty";
 
@@ -40,9 +54,17 @@ const errorMessages: Record<GitHubErrorCode, string> = {
   empty: "GitHub confirmed that the repository is empty.",
 };
 
+const failureBrand = Symbol.for("repository-manager.github-failure");
+
 export class GitHubFailure extends Error {
+  readonly [failureBrand] = true;
+
   constructor(readonly code: GitHubErrorCode, readonly status?: number, readonly retryAt?: number) {
     super(errorMessages[code]);
+  }
+
+  static is(error: unknown): error is GitHubFailure {
+    return typeof error === "object" && error !== null && failureBrand in error && error[failureBrand] === true;
   }
 }
 
@@ -136,6 +158,20 @@ function readCommit(value: unknown, repository: RemoteRepository): CommitSnapsho
   return { sha: sha.toLowerCase(), subject: message.split(/\r?\n/, 1)[0].trim().slice(0, 250), date: timestamp, url: link };
 }
 
+function repositoryCacheData(repo: RemoteRepository) {
+  return {
+    node_id: repo.nodeId, name: repo.name, full_name: repo.fullName, owner: { login: repo.owner },
+    html_url: repo.webUrl, description: repo.description, visibility: repo.visibility,
+    archived: repo.archived, fork: repo.fork, default_branch: repo.defaultBranch,
+    created_at: repo.githubCreatedAt, updated_at: repo.githubUpdatedAt, pushed_at: repo.githubPushedAt,
+  };
+}
+
+function commitCacheData(commit: CommitSnapshot | null) {
+  return commit ? [{ sha: commit.sha, html_url: commit.url,
+    commit: { message: commit.subject, committer: { date: commit.date } } }] : [];
+}
+
 function readUser(data: unknown): GitHubUser {
   const { node_id, login, name } = object(data);
   const user = { nodeId: nonEmpty(node_id), login: nonEmpty(login), name: optionalText(name, 256) };
@@ -146,7 +182,7 @@ function readUser(data: unknown): GitHubUser {
 function retryAt(headers: Headers): number | undefined {
   const now = Date.now();
   const after = headers.get("retry-after");
-  const reset = Number(headers.get("x-ratelimit-reset")) * 1000;
+  const reset = headers.get("x-ratelimit-remaining") === "0" ? Number(headers.get("x-ratelimit-reset")) * 1000 : 0;
   const next = after?.match(/^\d+$/) ? now + Number(after) * 1000 : Date.parse(after ?? "");
   const retry = Math.max(reset || 0, Number.isFinite(next) ? next : 0);
   return retry > now && Number.isFinite(retry) ? retry : undefined;
@@ -190,8 +226,12 @@ async function responseJson(response: Response): Promise<unknown> {
 type Allowed = (target: URL) => boolean;
 
 export class GitHubClient {
+  private queue: Promise<unknown> = Promise.resolve();
+  private readonly cooldowns = new Map<string, number>();
+
   constructor(private readonly request: typeof fetch = (input, init) => fetch(input, init),
-    private readonly timeout = 8_000) {}
+    private readonly timeout = 8_000,
+    private readonly sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))) {}
 
   async user(token: string): Promise<GitHubUser> {
     const url = new URL("/user", api);
@@ -230,28 +270,28 @@ export class GitHubClient {
     return { repositories: result.data.map(readRepository), next };
   }
 
-  async repository(token: string, locator: RepositoryLocator) {
+  async repository(token: string, locator: RepositoryLocator, cache?: SnapshotCache) {
     const { owner, name } = locator;
     if (!validOwner(owner) || !validRepository(name)) throw new GitHubFailure("invalid-response");
     const path = `/repos/${owner}/${name}`;
     const permitted = (target: URL) => !target.search && (target.pathname === path ||
       /^\/repositories\/\d+$/.test(target.pathname) ||
       /^\/repos\/[a-z\d-]+\/[a-z\d._-]+$/i.test(target.pathname));
-    const result = await this.get(token, new URL(path, api), permitted);
-    return readRepository(result.data);
+    return this.conditional(token, new URL(path, api), permitted, readRepository, repositoryCacheData, cache);
   }
 
-  async latestCommit(token: string, repository: RemoteRepository): Promise<CommitSnapshot | null> {
+  async latestCommit(token: string, repository: RemoteRepository, cache?: SnapshotCache): Promise<CommitSnapshot | null> {
     if (!validOwner(repository.owner) || !validRepository(repository.name)) throw new GitHubFailure("invalid-response");
     const url = new URL(`/repos/${repository.owner}/${repository.name}/commits`, api);
     if (repository.defaultBranch) url.searchParams.set("sha", repository.defaultBranch);
     url.searchParams.set("per_page", "1");
     try {
-      const { data } = await this.get(token, url, (target) => target.href === url.href);
-      if (!Array.isArray(data) || data.length > 1) throw new GitHubFailure("invalid-response");
-      return data.length ? readCommit(data[0], repository) : null;
+      return await this.conditional(token, url, (target) => target.href === url.href, (data) => {
+        if (!Array.isArray(data) || data.length > 1) throw new GitHubFailure("invalid-response");
+        return data.length ? readCommit(data[0], repository) : null;
+      }, commitCacheData, cache);
     } catch (error) {
-      if (error instanceof GitHubFailure && error.code === "empty") return null;
+      if (GitHubFailure.is(error) && error.code === "empty") return null;
       throw error;
     }
   }
@@ -302,7 +342,54 @@ export class GitHubClient {
     return url.origin === api && !url.username && !url.password && !url.hash && allowed(url);
   }
 
-  private async get(token: string, original: URL, allowed: Allowed) {
+  private async conditional<T>(token: string, url: URL, allowed: Allowed, decode: (data: unknown) => T,
+    project: (data: T) => unknown, cache?: SnapshotCache) {
+    const endpoint = url.pathname;
+    const representation = `${apiVersion}|${accept}|${url.search}`;
+    const prior = cache?.read(endpoint, representation);
+    let reusable: { data: T; etag: string } | undefined;
+    if (prior && /^(?:W\/)?"[^"\r\n]{1,250}"$/.test(prior.etag)) {
+      try { reusable = { data: decode(prior.snapshot), etag: prior.etag }; }
+      catch { /* An unreadable snapshot is fetched again in full. */ }
+    }
+    let response = await this.get(token, url, allowed, reusable?.etag);
+    if (response.status === 304 && response.matching && reusable) return reusable.data;
+    if (response.status === 304) response = await this.get(token, url, allowed);
+    if (response.status === 304) throw new GitHubFailure("invalid-response");
+    const data = decode(response.data);
+    const etag = response.matching ? response.headers.get("etag") : null;
+    if (etag && /^(?:W\/)?"[^"\r\n]{1,250}"$/.test(etag)) {
+      cache?.stage({ endpoint, representation, etag, snapshot: project(data) });
+    }
+    return data;
+  }
+
+  private get(token: string, original: URL, allowed: Allowed, etag?: string) {
+    const fingerprint = createHash("sha256").update(token).digest("base64url");
+    const next = this.queue.then(async () => {
+      const now = Date.now();
+      for (const [id, until] of this.cooldowns) if (until <= now) this.cooldowns.delete(id);
+      const cooldown = this.cooldowns.get(fingerprint);
+      if (cooldown) throw new GitHubFailure("rate-limit", undefined, cooldown);
+      for (let attempt = 0; ; attempt++) {
+        try { return await this.getOnce(token, original, allowed, etag); }
+        catch (error) {
+          if (GitHubFailure.is(error) && error.code === "rate-limit") {
+            const until = error.retryAt ?? Date.now() + 60_000;
+            this.cooldowns.set(fingerprint, until);
+            throw new GitHubFailure("rate-limit", error.status, until);
+          }
+          if (!(GitHubFailure.is(error)) || attempt >= 2 ||
+            !(error.code === "timeout" || error.code === "offline" || (error.status ?? 0) >= 500)) throw error;
+          await this.sleep(150 * (2 ** attempt));
+        }
+      }
+    });
+    this.queue = next.then(() => undefined, () => undefined);
+    return next;
+  }
+
+  private async getOnce(token: string, original: URL, allowed: Allowed, etag?: string) {
     const signal = AbortSignal.timeout(this.timeout);
     let url = original;
     try {
@@ -316,9 +403,10 @@ export class GitHubClient {
           cache: "no-store",
           signal,
           headers: {
-            Accept: "application/vnd.github+json",
+            Accept: accept,
             Authorization: `Bearer ${token}`,
             "X-GitHub-Api-Version": apiVersion,
+            ...(etag && followed === 0 ? { "If-None-Match": etag } : {}),
           },
         });
         if (redirects.has(response.status)) {
@@ -328,24 +416,30 @@ export class GitHubClient {
           try { url = new URL(location, url); } catch { break; }
           continue;
         }
+        if (response.status === 304) return { status: 304, matching: followed === 0, headers: response.headers };
         if (!response.ok) {
-          if (response.status === 409) {
+          if (response.status === 409 || response.status === 403) {
             const body = await responseJson(response).catch(() => undefined);
-            if (body && typeof body === "object" && "message" in body &&
-              typeof body.message === "string" && /^git repository is empty\.?$/i.test(body.message.trim())) {
-              throw new GitHubFailure("empty", 409);
+            if (body && typeof body === "object" && "message" in body && typeof body.message === "string") {
+              if (response.status === 409 && /^git repository is empty\.?$/i.test(body.message.trim())) {
+                throw new GitHubFailure("empty", 409);
+              }
+              if (response.status === 403 && /secondary rate limit/i.test(body.message)) {
+                throw new GitHubFailure("rate-limit", 403, retryAt(response.headers));
+              }
             }
           } else await response.body?.cancel();
           throw failure(response);
         }
-        return { data: await responseJson(response), headers: response.headers };
+        return { status: response.status, matching: followed === 0, data: await responseJson(response), headers: response.headers };
       }
     } catch (error) {
-      if (error instanceof GitHubFailure) throw error;
+      if (GitHubFailure.is(error)) throw error;
       throw new GitHubFailure(signal.aborted ? "timeout" : "offline");
     }
     throw new GitHubFailure("invalid-response");
   }
 }
 
-export const github = new GitHubClient();
+const state = globalThis as typeof globalThis & { repositoryManagerGitHub?: GitHubClient };
+export const github = state.repositoryManagerGitHub ??= new GitHubClient();
