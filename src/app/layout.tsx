@@ -1,30 +1,34 @@
-import type { Metadata } from "next";
-import Link from "next/link";
-import type { ReactNode } from "react";
-import { GitBranch } from "lucide-react";
-import { Navigation } from "./navigation";
-import "./globals.css";
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { GitBranch } from 'lucide-react';
+import { Navigation } from './navigation';
+import './globals.css';
 
 export const metadata: Metadata = {
-  title: "Repository Manager",
-  description: "A local catalogue for your GitHub repositories.",
+  title: 'Repository Manager',
+  description: 'A local catalogue for your GitHub repositories.',
 };
 
-export const runtime = "nodejs";
+export const runtime = 'nodejs';
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang='en' suppressHydrationWarning>
       <body>
-        <a className="skip-link" href="#main-content">Skip to content</a>
-        <header className="masthead">
-          <Link href="/" className="brand">
-            <span className="brand-mark"><GitBranch aria-hidden="true" size={20} /></span>
+        <a className='skip-link' href='#main-content'>
+          Skip to content
+        </a>
+        <header className='masthead'>
+          <Link href='/' className='brand'>
+            <span className='brand-mark'>
+              <GitBranch aria-hidden='true' size={20} />
+            </span>
             Repository Manager
           </Link>
           <Navigation />
         </header>
-        <main className="frame workspace" id="main-content" tabIndex={-1}>
+        <main className='frame workspace' id='main-content' tabIndex={-1}>
           {children}
         </main>
       </body>
