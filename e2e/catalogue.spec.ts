@@ -1,7 +1,8 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./setup";
 
-test("the loopback catalogue is usable from the keyboard", async ({ page }) => {
-  await page.goto(process.env.E2E_ORIGIN!);
+test("the loopback catalogue is usable from the keyboard", async ({ app, page }) => {
+  await page.goto(app.origin);
   await expect(page).toHaveURL(/^http:\/\/127\.0\.0\.1:/);
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();

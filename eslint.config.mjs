@@ -9,6 +9,7 @@ export default defineConfig([
     ".next/**",
     ".next-e2e/**",
     ".npm-cache/**",
+    ".local/**",
     "coverage/**",
     "playwright-report/**",
     "test-results/**",
