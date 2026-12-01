@@ -5,16 +5,26 @@ export class RequestError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
 
-export function guardRequest(request: Request, origin = process.env.REPO_MANAGER_ORIGIN ??
-  `http://127.0.0.1:${process.env.PORT || 3000}`) {
+function localAddress() {
+  return process.env.REPO_MANAGER_ORIGIN ?? `http://127.0.0.1:${process.env.PORT || 3000}`;
+}
+
+export function guardHost(request: Request, origin = localAddress()) {
   const expected = new URL(origin);
+  if (expected.hostname !== "127.0.0.1" || expected.protocol !== "http:" ||
+    request.headers.get("host") !== expected.host) {
+    throw new RequestError(403, "Open Repository Manager from its local address and try again.");
+  }
+  return expected.origin;
+}
+
+export function guardRequest(request: Request, origin = localAddress()) {
+  const expected = guardHost(request, origin);
   const supplied = request.headers.get("origin");
   const site = request.headers.get("sec-fetch-site");
-  if (expected.hostname !== "127.0.0.1" || expected.protocol !== "http:" ||
-    request.headers.get("host") !== expected.host ||
-    (supplied !== null && supplied !== expected.origin) ||
+  if ((supplied !== null && supplied !== expected) ||
     (site !== null && site !== "same-origin" && site !== "none") ||
-    (request.method !== "GET" && supplied !== expected.origin)) {
+    (request.method !== "GET" && supplied !== expected)) {
     throw new RequestError(403, "Open Repository Manager from its local address and try again.");
   }
 }

@@ -10,10 +10,17 @@ interface VaultStatus {
   expires?: number;
 }
 
+function announceLock() {
+  const channel = new BroadcastChannel(vaultChannelName);
+  channel.postMessage("locked");
+  channel.close();
+}
+
 export default function VaultPage() {
   const [status, setStatus] = useState<VaultStatus>();
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
+  const [changed, setChanged] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -38,6 +45,7 @@ export default function VaultPage() {
     const { exists, unlocked } = status;
     setPending(true);
     setMessage("");
+    setChanged(false);
     try {
       const next = await localApi<VaultStatus>("/api/vault", {
         action: unlocked ? "lock" : exists ? "unlock" : "create",
@@ -45,16 +53,36 @@ export default function VaultPage() {
       });
       form.reset();
       setStatus(next);
-      if (unlocked) {
-        const channel = new BroadcastChannel(vaultChannelName);
-        channel.postMessage("locked");
-        channel.close();
-      }
+      if (unlocked) announceLock();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "The vault operation failed.");
     } finally {
       setPending(false);
     }
+  }
+
+  async function rotate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    setMessage("");
+    setChanged(false);
+    if (data.get("nextPassphrase") !== data.get("confirmation")) {
+      setMessage("The new passphrases do not match.");
+      return;
+    }
+    form.reset();
+    setPending(true);
+    try {
+      const next = await localApi<VaultStatus>("/api/vault", {
+        action: "change", passphrase: data.get("passphrase"), nextPassphrase: data.get("nextPassphrase"),
+      });
+      setStatus(next);
+      setChanged(true);
+      announceLock();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "The passphrase could not be changed.");
+    } finally { setPending(false); }
   }
 
   return (
@@ -75,14 +103,23 @@ export default function VaultPage() {
                   required minLength={status.exists ? undefined : 12} maxLength={1024} />
               </>
             )}
-            {message && <p role="alert">{message}</p>}
             <button type="submit" disabled={pending}>
               {status.unlocked ? "Lock vault" : status.exists ? "Unlock vault" : "Create vault"}
             </button>
           </PostForm>
         )}
-        {!status && message && <p role="alert">{message}</p>}
+        {message && <p role="alert">{message}</p>}
+        {changed && <p role="status">Passphrase changed. Other unlock sessions were closed.</p>}
       </section>
+      {status?.unlocked && <section className="panel" aria-labelledby="change-passphrase">
+        <h2 id="change-passphrase">Change passphrase</h2>
+        <PostForm className="form-stack" onSubmit={rotate}>
+          <label>Current passphrase <input type="password" name="passphrase" autoComplete="current-password" maxLength={1024} required /></label>
+          <label>New passphrase <input type="password" name="nextPassphrase" autoComplete="new-password" minLength={12} maxLength={1024} required /></label>
+          <label>Confirm new passphrase <input type="password" name="confirmation" autoComplete="new-password" minLength={12} maxLength={1024} required /></label>
+          <button disabled={pending}>Save new passphrase</button>
+        </PostForm>
+      </section>}
     </>
   );
 }

@@ -37,6 +37,7 @@ export function installGitHubFixture() {
     const request = new Request(input, init);
     if (request.method !== "GET") throw new Error("Unexpected fixture request");
     const token = request.headers.get("authorization")?.slice("Bearer ".length);
+    if (state.echoRejectedToken) return Response.json({ message: `upstream fixture ${token}` }, { status: 403 });
     const user = Object.hasOwn(users, token) ? users[token] : undefined;
     if (!user) return Response.json({ message: "Bad credentials" }, { status: 401 });
     if (url.pathname === "/user") return Response.json(user);

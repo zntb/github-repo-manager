@@ -8,9 +8,13 @@ import { test as base } from "@playwright/test";
 
 export async function launchTestServer(path: string) {
   const child = fork(fileURLToPath(new URL("./server.mjs", import.meta.url)), {
-    stdio: ["ignore", "inherit", "inherit", "ipc"],
+    stdio: ["ignore", "pipe", "pipe", "ipc"],
     env: { ...process.env, REPO_MANAGER_DB_PATH: path },
   });
+  let logs = "";
+  const collect = (chunk: Buffer) => { logs = (logs + chunk.toString("utf8")).slice(-128_000); };
+  child.stdout?.on("data", collect);
+  child.stderr?.on("data", collect);
 
   const stop = async () => {
     if (child.exitCode !== null || child.signalCode !== null || !child.pid) return;
@@ -23,7 +27,7 @@ export async function launchTestServer(path: string) {
       const timeout = setTimeout(() => reject(new Error("Test server startup timed out")), 60_000);
       timeout.unref();
       child.once("error", reject);
-      child.once("exit", (code) => reject(new Error(`Test server exited during startup (${code})`)));
+      child.once("exit", (code) => reject(new Error(`Test server exited during startup (${code})\n${logs}`)));
       child.once("message", (value) => {
         clearTimeout(timeout);
         if (typeof value !== "number") {
@@ -33,7 +37,14 @@ export async function launchTestServer(path: string) {
         resolve(value);
       });
     });
-    return { origin: `http://127.0.0.1:${port}`, stop };
+    return {
+      origin: `http://127.0.0.1:${port}`, stop, logs: () => logs,
+      async advance(ms: number) {
+        const reply = once(child, "message");
+        child.send({ advance: ms });
+        await reply;
+      },
+    };
   } catch (error) {
     await stop();
     throw error;
@@ -41,7 +52,8 @@ export async function launchTestServer(path: string) {
 }
 
 export const test = base.extend<{
-  app: { readonly origin: string; path: string; restart: () => Promise<void> };
+  app: { readonly origin: string; path: string; restart: () => Promise<void>;
+    advance: (ms: number) => Promise<void>; logs: () => string };
 }>({
   app: async ({}, provide) => {
     const directory = await mkdtemp(join(tmpdir(), "repo-manager-playwright-"));
@@ -52,6 +64,8 @@ export const test = base.extend<{
       await provide({
         get origin() { return server!.origin; },
         path,
+        advance: (ms) => server!.advance(ms),
+        logs: () => server!.logs(),
         async restart() {
           await server!.stop();
           server = await launchTestServer(path);

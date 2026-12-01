@@ -5,6 +5,15 @@ import { installGitHubFixture } from "./github-fixture.mjs";
 
 const hostname = "127.0.0.1";
 installGitHubFixture();
+const now = Date.now.bind(Date);
+let offset = 0;
+Date.now = () => now() + offset;
+process.on("message", (value) => {
+  if (value && typeof value.advance === "number") {
+    offset += value.advance;
+    process.send("clock advanced");
+  }
+});
 const server = createServer();
 await new Promise((resolve, reject) => {
   server.once("error", reject);
