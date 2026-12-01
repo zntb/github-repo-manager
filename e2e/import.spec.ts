@@ -19,6 +19,16 @@ test("previews pages, imports selections and reimports a renamed repository unde
   await page.getByRole("link", { name: "Import", exact: true }).click();
   await page.getByRole("button", { name: "Discover repositories" }).click();
   await expect(page.getByRole("checkbox", { name: "alpha/hidden" })).toBeVisible();
+  await page.getByRole("checkbox", { name: "Select all repositories available to this credential" }).check();
+  await expect(page.getByRole("checkbox", { name: "alpha/core" })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "alpha/hidden" })).toBeChecked();
+  await page.getByText("Selected all 3 repositories available to this credential.").waitFor();
+  await expect(page.getByText("3 selected")).toBeVisible();
+  await page.getByRole("button", { name: "Next page" }).click();
+  await expect(page.getByRole("checkbox", { name: "alpha/extra" })).toBeChecked();
+  await page.getByRole("button", { name: "Previous page" }).click();
+  await page.getByRole("checkbox", { name: "Select all repositories available to this credential" }).uncheck();
+  await expect(page.getByText("0 selected")).toBeVisible();
   const otherPage = await page.context().newPage();
   await otherPage.goto(app.origin);
   await expect(otherPage.getByRole("heading", { name: "No repositories yet" })).toBeVisible();

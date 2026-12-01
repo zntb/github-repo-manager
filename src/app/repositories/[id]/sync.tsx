@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -27,9 +29,9 @@ export function SyncRepository({ repositoryId, enabled, latest }: {
       catch (error) { setError(error instanceof Error ? error.message : "The sync failed."); }
       finally { setPending(false); router.refresh(); }
     }}>
-      <button disabled={pending}>{pending ? "Syncing…" : latest && latest.status !== "complete" ? "Retry sync" : "Sync from GitHub"}</button>
+      <Button type="submit" disabled={pending}>{pending ? "Syncing…" : latest && latest.status !== "complete" ? "Retry sync" : "Sync from GitHub"}</Button>
       <Link href="/vault">Vault</Link>
     </PostForm> : <p>Import again through a GitHub credential to enable sync.</p>}
-    {error && <p role="alert">{error}</p>}
+    {error && <Alert><AlertDescription>{error}</AlertDescription></Alert>}
   </section>;
 }

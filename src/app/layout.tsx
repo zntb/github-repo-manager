@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { GitBranch } from "lucide-react";
+import { Navigation } from "./navigation";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -16,15 +18,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <a className="skip-link" href="#main-content">Skip to content</a>
         <header className="masthead">
-          <div className="frame header-inner">
-            <Link href="/" className="brand">Repository Manager</Link>
-            <nav aria-label="Main navigation">
-              <Link href="/">Catalogue</Link>
-              <Link href="/import">Import</Link>
-              <Link href="/connections">Connections</Link>
-              <Link href="/vault">Vault</Link>
-            </nav>
-          </div>
+          <Link href="/" className="brand">
+            <span className="brand-mark"><GitBranch aria-hidden="true" size={20} /></span>
+            Repository Manager
+          </Link>
+          <Navigation />
         </header>
         <main className="frame workspace" id="main-content" tabIndex={-1}>
           {children}

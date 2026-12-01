@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -33,7 +35,7 @@ export function BulkSync({ linked, summary }: {
         event.preventDefault();
         void run();
       }}>
-        <button disabled={pending}>{pending ? "Syncing repositories…" : "Sync all linked repositories"}</button>
+        <Button type="submit" disabled={pending}>{pending ? "Syncing repositories…" : "Sync all linked repositories"}</Button>
         <Link href="/vault">Vault</Link>
       </PostForm>}
     </div>
@@ -47,8 +49,8 @@ export function BulkSync({ linked, summary }: {
       {retries.length > 0 && <PostForm onSubmit={(event) => {
         event.preventDefault();
         void run(retries);
-      }}><button type="submit" className="secondary-button" disabled={pending}>Retry incomplete syncs</button></PostForm>}
+      }}><Button type="submit" variant="outline" disabled={pending}>Retry incomplete syncs</Button></PostForm>}
     </>}
-    {error && <p role="alert">{error}</p>}
+    {error && <Alert><AlertDescription>{error}</AlertDescription></Alert>}
   </section>;
 }

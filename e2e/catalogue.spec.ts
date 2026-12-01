@@ -35,3 +35,22 @@ test("filters and sorts locally with GitHub unavailable and opens a labelled ove
   await expect(page.getByText("Last local edit")).toBeVisible();
   await expect(page.getByText("Local only")).toBeVisible();
 });
+
+test("keeps repository rows, filters and navigation usable on a narrow phone", async ({ app, page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto(app.origin);
+  seedRepository(app.path, { id: "mobile", name: "repository-with-a-long-name-for-small-screens" });
+  await page.reload();
+
+  await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Catalogue" }))
+    .toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("cell").filter({ hasText: "Visibility" })).toBeVisible();
+  await expect(page.getByRole("rowheader")).toContainText("alpha/repository-with-a-long-name-for-small-screens");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+
+  await page.getByLabel("Visibility").selectOption("private");
+  await page.getByRole("button", { name: "Apply" }).click();
+  await page.getByRole("rowheader").getByRole("link").click();
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});

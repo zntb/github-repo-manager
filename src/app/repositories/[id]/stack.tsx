@@ -1,5 +1,9 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { PostForm } from "../../post-form";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -53,20 +57,20 @@ export function RepositoryStack({ repositoryId, detected, overrides, stale, last
       <h2 id="manual-heading">Manual overrides</h2>
       <PostForm className="form-stack" onSubmit={submit}
         key={`${formKey}:${JSON.stringify(overrides)}`}>
-        <label>Primary override <select name="primary" defaultValue={overrides?.primary ?? ""}>
+        <label>Primary override <NativeSelect name="primary" defaultValue={overrides?.primary ?? ""}>
           <option value="">Use detection</option><option>Unclassified</option>
           {stackTags.map(tag => <option key={tag}>{tag}</option>)}
-        </select></label>
-        <label>Tags to add <input name="additions" maxLength={1024} defaultValue={overrides?.additions.join(", ")} /></label>
-        <label>Tags to suppress <input name="suppressions" maxLength={1024} defaultValue={overrides?.suppressions.join(", ")} /></label>
+        </NativeSelect></label>
+        <label>Tags to add <Input name="additions" maxLength={1024} defaultValue={overrides?.additions.join(", ")} /></label>
+        <label>Tags to suppress <Input name="suppressions" maxLength={1024} defaultValue={overrides?.suppressions.join(", ")} /></label>
         <p>Separate tags with commas. Supported tags are {stackTags.join(", ")}.</p>
-        <div className="inline-actions"><button disabled={pending}>Save overrides</button>
-          <button type="button" className="secondary-button" disabled={pending || !overrides} onClick={async () => {
+        <div className="inline-actions"><Button type="submit" disabled={pending}>Save overrides</Button>
+          <Button type="button" variant="outline" disabled={pending || !overrides} onClick={async () => {
             await save({ action: "reset" });
             setFormKey(key => key + 1);
-          }}>Reset to detection</button></div>
+          }}>Reset to detection</Button></div>
       </PostForm>
-      {message && <p role="alert">{message}</p>}
+      {message && <Alert><AlertDescription>{message}</AlertDescription></Alert>}
     </section>
   </>;
 }

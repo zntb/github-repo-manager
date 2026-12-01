@@ -7,7 +7,9 @@
     "node": ">=24.22.1 <25",
     "npm": ">=11.19.1"
   },
-  "allowScripts": { "better-sqlite3": false },
+  "allowScripts": {
+    "better-sqlite3": false
+  },
   "scripts": {
     "dev": "node --import ./scripts/next-env.mjs ./node_modules/next/dist/bin/next dev --hostname 127.0.0.1",
     "build": "node --import ./scripts/next-env.mjs ./node_modules/next/dist/bin/next build",
@@ -22,17 +24,23 @@
     "smoke": "node scripts/startup-smoke.mjs"
   },
   "dependencies": {
+    "@base-ui/react": "^1.9.0",
     "better-sqlite3": "13.2.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
     "drizzle-orm": "0.45.4",
+    "lucide-react": "^1.85.0",
     "next": "16.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "server-only": "0.0.1"
+    "server-only": "0.0.1",
+    "tailwind-merge": "^3.7.2"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@next/eslint-plugin-next": "16.4.6",
     "@playwright/test": "1.65.1",
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/better-sqlite3": "9.6.0",
     "@types/node": "24.19.4",
     "@types/react": "19.3.3",
@@ -40,6 +48,7 @@
     "eslint": "10.16.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.14.0",
+    "tailwindcss": "^4.3.5",
     "typescript": "5.9.3",
     "typescript-eslint": "8.74.0",
     "vitest": "5.1.2"

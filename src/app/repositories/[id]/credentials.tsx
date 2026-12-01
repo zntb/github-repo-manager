@@ -1,5 +1,8 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { localApi } from "../../client-http";
@@ -36,14 +39,14 @@ export function RepositoryCredentials({ repositoryId, links }: { repositoryId: s
           {link.preferred && <span>Preferred</span>}</li>)}
       </ul>
       <PostForm className="inline-actions" onSubmit={save}>
-        <label>Preferred credential <select name="preferred" defaultValue={links.find(link => link.preferred)?.id ?? ""}>
+        <label>Preferred credential <NativeSelect name="preferred" defaultValue={links.find(link => link.preferred)?.id ?? ""}>
           <option value="">Last successful credential</option>
           {links.map(link => <option value={link.id} key={link.id}>{link.label} ({link.login})</option>)}
-        </select></label>
-        <button disabled={pending}>Save preference</button>
+        </NativeSelect></label>
+        <Button type="submit" disabled={pending}>Save preference</Button>
       </PostForm>
     </>}
     {message && <p role="status">{message}</p>}
-    {error && <p role="alert">{error}</p>}
+    {error && <Alert><AlertDescription>{error}</AlertDescription></Alert>}
   </section>;
 }

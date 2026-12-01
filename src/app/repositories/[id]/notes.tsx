@@ -1,5 +1,9 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { PostForm } from "../../post-form";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -35,26 +39,26 @@ export function RepositoryNotes({ repositoryId, notes }: { repositoryId: string;
     <section className="panel" aria-labelledby="notes-heading">
       <div className="section-heading">
         <h2 id="notes-heading">Notes</h2>
-        <button type="button" disabled={pending || editing === "new"} onClick={() => setEditing("new")}>Add note</button>
+        <Button type="button" disabled={pending || editing === "new"} onClick={() => setEditing("new")}>Add note</Button>
       </div>
       {editing && <PostForm className="form-stack note-form" key={editing === "new" ? "new" : editing.id} onSubmit={submit}>
         <label htmlFor="note-title">Note title</label>
-        <input id="note-title" name="title" defaultValue={editing === "new" ? "" : editing.title} maxLength={160} required />
+        <Input id="note-title" name="title" defaultValue={editing === "new" ? "" : editing.title} maxLength={160} required />
         <label htmlFor="note-body">Note body</label>
-        <textarea id="note-body" name="body" defaultValue={editing === "new" ? "" : editing.body} rows={6} maxLength={65_536} />
-        <div className="inline-actions"><button disabled={pending}>Save note</button>
-          <button type="button" className="secondary-button" disabled={pending} onClick={() => setEditing(undefined)}>Cancel</button></div>
+        <Textarea id="note-body" name="body" defaultValue={editing === "new" ? "" : editing.body} rows={6} maxLength={65_536} />
+        <div className="inline-actions"><Button type="submit" disabled={pending}>Save note</Button>
+          <Button type="button" variant="outline" disabled={pending} onClick={() => setEditing(undefined)}>Cancel</Button></div>
       </PostForm>}
-      {message && <p role="alert">{message}</p>}
+      {message && <Alert><AlertDescription>{message}</AlertDescription></Alert>}
       {notes.length === 0 ? <p>No notes yet.</p> : notes.map(note => (
         <article className="note" key={note.id}>
           <h3>{note.title}</h3>
           <p className="plain-text">{note.body}</p>
           <p className="note-date">Updated <time dateTime={note.updatedAt}>{new Date(note.updatedAt).toLocaleString()}</time></p>
           <div className="inline-actions">
-            <button type="button" className="secondary-button" disabled={pending} onClick={() => setEditing(note)}>Edit note</button>
-            <button type="button" className="secondary-button" disabled={pending}
-              onClick={() => mutate({ action: "deleteNote", noteId: note.id })}>Delete note</button>
+            <Button type="button" variant="outline" disabled={pending} onClick={() => setEditing(note)}>Edit note</Button>
+            <Button type="button" variant="outline" disabled={pending}
+              onClick={() => mutate({ action: "deleteNote", noteId: note.id })}>Delete note</Button>
           </div>
         </article>
       ))}
@@ -87,12 +91,12 @@ export function RemoveRepository({ repositoryId, fullName }: { repositoryId: str
           <h2>Permanently remove {fullName}?</h2>
           <p>This deletes the local catalogue entry and its notes and settings.</p>
           <div className="inline-actions">
-            <button type="button" disabled={pending} onClick={remove}>Confirm local removal</button>
-            <button type="button" className="secondary-button" disabled={pending} onClick={() => setConfirm(false)}>Cancel</button>
+            <Button type="button" variant="destructive" disabled={pending} onClick={remove}>Confirm local removal</Button>
+            <Button type="button" variant="outline" disabled={pending} onClick={() => setConfirm(false)}>Cancel</Button>
           </div>
         </>
-      ) : <button type="button" className="secondary-button" onClick={() => setConfirm(true)}>Remove from catalogue</button>}
-      {message && <p role="alert">{message}</p>}
+      ) : <Button type="button" variant="outline" onClick={() => setConfirm(true)}>Remove from catalogue</Button>}
+      {message && <Alert><AlertDescription>{message}</AlertDescription></Alert>}
     </section>
   );
 }

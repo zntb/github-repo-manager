@@ -1,5 +1,10 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { PostForm } from "../../post-form";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -20,13 +25,13 @@ function ItemEditor({ item, write, finish }: { item?: SetupItem; write: Write; f
   return <PostForm className="form-stack note-form" onSubmit={async (event) => {
     if (await write({ action: "saveItem", ...formFields(event), itemId: item?.id })) finish();
   }}>
-    <label>Setup item type <select name="kind" defaultValue={item?.kind}>
+    <label>Setup item type <NativeSelect name="kind" defaultValue={item?.kind}>
       {Object.entries(setupKinds).map(([kind, label]) => <option value={kind} key={kind}>{label}</option>)}
-    </select></label>
-    <label>Item name <input name="label" required maxLength={120} defaultValue={item?.label} /></label>
-    <label>Command or version <textarea name="value" required maxLength={8192} defaultValue={item?.value} rows={2} /></label>
-    <div className="inline-actions"><button>Save setup item</button>
-      <button type="button" className="secondary-button" onClick={finish}>Cancel</button></div>
+    </NativeSelect></label>
+    <label>Item name <Input name="label" required maxLength={120} defaultValue={item?.label} /></label>
+    <label>Command or version <Textarea name="value" required maxLength={8192} defaultValue={item?.value} rows={2} /></label>
+    <div className="inline-actions"><Button type="submit">Save setup item</Button>
+      <Button type="button" variant="outline" onClick={finish}>Cancel</Button></div>
   </PostForm>;
 }
 
@@ -34,11 +39,11 @@ function VariableEditor({ variable, write, finish }: { variable?: EnvironmentVar
   return <PostForm className="form-stack note-form" onSubmit={async (event) => {
     if (await write({ action: "saveVariable", ...formFields(event), variableId: variable?.id })) finish();
   }}>
-    <label>Variable name <input name="name" required maxLength={128} defaultValue={variable?.name} /></label>
-    <label>Example value <input name="example" maxLength={8192} defaultValue={variable?.example} /></label>
+    <label>Variable name <Input name="name" required maxLength={128} defaultValue={variable?.name} /></label>
+    <label>Example value <Input name="example" maxLength={8192} defaultValue={variable?.example} /></label>
     <p>Examples are visible placeholders.</p>
-    <div className="inline-actions"><button>Save variable</button>
-      <button type="button" className="secondary-button" onClick={finish}>Cancel</button></div>
+    <div className="inline-actions"><Button type="submit">Save variable</Button>
+      <Button type="button" variant="outline" onClick={finish}>Cancel</Button></div>
   </PostForm>;
 }
 
@@ -59,18 +64,18 @@ function ProfileCard({ profile, write, readActual, reveal, clearReveal, notify }
     <div className="section-heading">
       <h2>{profile.label}</h2>
       <PostForm className="inline-actions" onSubmit={async (event) => { await save({ action: "saveProfile", ...formFields(event) }); }}>
-        <label>Profile name <input name="label" defaultValue={profile.label} required maxLength={100} /></label>
-        <button className="secondary-button">Rename profile</button>
-        <button className="secondary-button" type="button" onClick={() => {
+        <label>Profile name <Input name="label" defaultValue={profile.label} required maxLength={100} /></label>
+        <Button type="submit" variant="outline">Rename profile</Button>
+        <Button variant="outline" type="button" onClick={() => {
           if (window.confirm(`Delete the ${profile.label} setup profile and its saved values?`)) {
             clearReveal();
             void save({ action: "deleteProfile" });
           }
-        }}>Delete profile</button>
+        }}>Delete profile</Button>
       </PostForm>
     </div>
     <h3>Commands and runtimes</h3>
-    <button type="button" className="secondary-button" onClick={() => setEditingItem("new")}>Add setup item</button>
+    <Button type="button" variant="outline" onClick={() => setEditingItem("new")}>Add setup item</Button>
     {editingItem && <ItemEditor key={editingItem === "new" ? "new" : editingItem.id}
       item={editingItem === "new" ? undefined : editingItem} write={save} finish={() => setEditingItem(undefined)} />}
     {profile.items.length === 0 && <p>No commands or runtime versions saved.</p>}
@@ -78,16 +83,16 @@ function ProfileCard({ profile, write, readActual, reveal, clearReveal, notify }
       <h4>{item.label}</h4>
       <p>{setupKinds[item.kind]} <code className="plain-text">{item.value}</code></p>
       <div className="inline-actions">
-        {item.kind !== "runtime" && <button className="secondary-button" type="button" onClick={async () => {
+        {item.kind !== "runtime" && <Button variant="outline" type="button" onClick={async () => {
           try { await navigator.clipboard.writeText(item.value); notify("Command copied."); }
           catch { notify("Clipboard access is unavailable."); }
-        }}>Copy command</button>}
-        <button className="secondary-button" type="button" onClick={() => setEditingItem(item)}>Edit setup item</button>
-        <button className="secondary-button" type="button" onClick={() => save({ action: "deleteItem", itemId: item.id })}>Delete setup item</button>
+        }}>Copy command</Button>}
+        <Button variant="outline" type="button" onClick={() => setEditingItem(item)}>Edit setup item</Button>
+        <Button variant="outline" type="button" onClick={() => save({ action: "deleteItem", itemId: item.id })}>Delete setup item</Button>
       </div>
     </article>)}
     <h3>Environment variables</h3>
-    <button type="button" className="secondary-button" onClick={() => setEditingVariable("new")}>Add variable</button>
+    <Button type="button" variant="outline" onClick={() => setEditingVariable("new")}>Add variable</Button>
     {editingVariable && <VariableEditor key={editingVariable === "new" ? "new" : editingVariable.id}
       variable={editingVariable === "new" ? undefined : editingVariable} write={save} finish={() => setEditingVariable(undefined)} />}
     {profile.variables.length === 0 && <p>No environment variables saved.</p>}
@@ -99,20 +104,20 @@ function ProfileCard({ profile, write, readActual, reveal, clearReveal, notify }
         : <p>Actual value masked</p>)}
       <div className="inline-actions">
         {variable.hasActual && <>
-          <button type="button" className="secondary-button" onClick={() => reveal?.id === variable.id
-            ? clearReveal() : readActual(profile.id, variable.id, false)}>{reveal?.id === variable.id ? "Mask actual value" : "Reveal actual value"}</button>
-          <button type="button" className="secondary-button" onClick={() => readActual(profile.id, variable.id, true)}>Copy actual value</button>
-          <button type="button" className="secondary-button" onClick={() => {
+          <Button type="button" variant="outline" onClick={() => reveal?.id === variable.id
+            ? clearReveal() : readActual(profile.id, variable.id, false)}>{reveal?.id === variable.id ? "Mask actual value" : "Reveal actual value"}</Button>
+          <Button type="button" variant="outline" onClick={() => readActual(profile.id, variable.id, true)}>Copy actual value</Button>
+          <Button type="button" variant="outline" onClick={() => {
             clearReveal();
             void save({ action: "removeActual", variableId: variable.id });
-          }}>Remove actual value</button>
+          }}>Remove actual value</Button>
         </>}
-        <button type="button" className="secondary-button" onClick={() => setSecretFor(variable.id)}>Set actual value</button>
-        <button type="button" className="secondary-button" onClick={() => setEditingVariable(variable)}>Edit variable</button>
-        <button type="button" className="secondary-button" onClick={() => {
+        <Button type="button" variant="outline" onClick={() => setSecretFor(variable.id)}>Set actual value</Button>
+        <Button type="button" variant="outline" onClick={() => setEditingVariable(variable)}>Edit variable</Button>
+        <Button type="button" variant="outline" onClick={() => {
           clearReveal();
           void save({ action: "deleteVariable", variableId: variable.id });
-        }}>Delete variable</button>
+        }}>Delete variable</Button>
       </div>
       {secretFor === variable.id && <PostForm className="form-stack note-form" onSubmit={async (event) => {
         const form = event.currentTarget;
@@ -121,9 +126,9 @@ function ProfileCard({ profile, write, readActual, reveal, clearReveal, notify }
         clearReveal();
         if (await save({ action: "saveActual", ...fields, variableId: variable.id })) setSecretFor(undefined);
       }}>
-        <label>Actual value <input type="password" autoComplete="off" name="actual" maxLength={16_384} /></label>
-        <div className="inline-actions"><button>Save actual value</button>
-          <button type="button" className="secondary-button" onClick={() => setSecretFor(undefined)}>Cancel</button></div>
+        <label>Actual value <Input type="password" autoComplete="off" name="actual" maxLength={16_384} /></label>
+        <div className="inline-actions"><Button type="submit">Save actual value</Button>
+          <Button type="button" variant="outline" onClick={() => setSecretFor(undefined)}>Cancel</Button></div>
       </PostForm>}
     </article>)}
   </section>;
@@ -194,11 +199,11 @@ export function RepositorySetup({ repositoryId, profiles }: { repositoryId: stri
         const form = event.currentTarget;
         if (await write({ action: "saveProfile", ...formFields(event) })) form.reset();
       }}>
-        <label>New profile name <input name="label" required maxLength={100} placeholder="Development" /></label>
-        <button>Add profile</button>
+        <label>New profile name <Input name="label" required maxLength={100} placeholder="Development" /></label>
+        <Button type="submit">Add profile</Button>
       </PostForm>
       {profiles.length === 0 && <p>No setup profiles yet.</p>}
-      {error && <p role="alert">{error}</p>}
+      {error && <Alert><AlertDescription>{error}</AlertDescription></Alert>}
       {message && <p role="status">{message}</p>}
     </section>
     {profiles.map(profile => <ProfileCard key={profile.id} profile={profile} write={write}

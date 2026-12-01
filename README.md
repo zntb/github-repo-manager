@@ -149,4 +149,3 @@ npm run smoke
 ```
 
 Tests use temporary SQLite catalogues and a GitHub fixture transport with synthetic credentials. See [the build plan](build-plan.md) for completed checks and remaining platform or live GitHub verification.
-

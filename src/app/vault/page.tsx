@@ -1,5 +1,8 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { PostForm } from "../post-form";
 import { useEffect, useState, type FormEvent } from "react";
 import { localApi, vaultChannelName } from "../client-http";
@@ -99,25 +102,25 @@ export default function VaultPage() {
                 <p>{status.exists ? "Unlock the vault to connect to GitHub or access saved secrets." :
                   "Choose a passphrase of at least 12 characters. You’ll need it to access GitHub credentials and saved secrets."}</p>
                 <label htmlFor="passphrase">Passphrase</label>
-                <input id="passphrase" name="passphrase" type="password" autoComplete="off"
+                <Input id="passphrase" name="passphrase" type="password" autoComplete="off"
                   required minLength={status.exists ? undefined : 12} maxLength={1024} />
               </>
             )}
-            <button type="submit" disabled={pending}>
+            <Button type="submit" disabled={pending}>
               {status.unlocked ? "Lock vault" : status.exists ? "Unlock vault" : "Create vault"}
-            </button>
+            </Button>
           </PostForm>
         )}
-        {message && <p role="alert">{message}</p>}
+        {message && <Alert><AlertDescription>{message}</AlertDescription></Alert>}
         {changed && <p role="status">Passphrase changed. Other unlock sessions were closed.</p>}
       </section>
       {status?.unlocked && <section className="panel" aria-labelledby="change-passphrase">
         <h2 id="change-passphrase">Change passphrase</h2>
         <PostForm className="form-stack" autoComplete="off" onSubmit={rotate}>
-          <label>Current passphrase <input type="password" name="passphrase" autoComplete="off" maxLength={1024} required /></label>
-          <label>New passphrase <input type="password" name="nextPassphrase" autoComplete="off" minLength={12} maxLength={1024} required /></label>
-          <label>Confirm new passphrase <input type="password" name="confirmation" autoComplete="off" minLength={12} maxLength={1024} required /></label>
-          <button disabled={pending}>Save new passphrase</button>
+          <label>Current passphrase <Input type="password" name="passphrase" autoComplete="off" maxLength={1024} required /></label>
+          <label>New passphrase <Input type="password" name="nextPassphrase" autoComplete="off" minLength={12} maxLength={1024} required /></label>
+          <label>Confirm new passphrase <Input type="password" name="confirmation" autoComplete="off" minLength={12} maxLength={1024} required /></label>
+          <Button type="submit" disabled={pending}>Save new passphrase</Button>
         </PostForm>
       </section>}
     </>
