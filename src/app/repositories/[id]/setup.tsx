@@ -1,5 +1,6 @@
 "use client";
 
+import { PostForm } from "../../post-form";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -16,7 +17,7 @@ function formFields(event: FormEvent<HTMLFormElement>) {
 }
 
 function ItemEditor({ item, write, finish }: { item?: SetupItem; write: Write; finish: () => void }) {
-  return <form className="form-stack note-form" onSubmit={async (event) => {
+  return <PostForm className="form-stack note-form" onSubmit={async (event) => {
     if (await write({ action: "saveItem", ...formFields(event), itemId: item?.id })) finish();
   }}>
     <label>Setup item type <select name="kind" defaultValue={item?.kind}>
@@ -26,11 +27,11 @@ function ItemEditor({ item, write, finish }: { item?: SetupItem; write: Write; f
     <label>Command or version <textarea name="value" required maxLength={8192} defaultValue={item?.value} rows={2} /></label>
     <div className="inline-actions"><button>Save setup item</button>
       <button type="button" className="secondary-button" onClick={finish}>Cancel</button></div>
-  </form>;
+  </PostForm>;
 }
 
 function VariableEditor({ variable, write, finish }: { variable?: EnvironmentVariable; write: Write; finish: () => void }) {
-  return <form className="form-stack note-form" onSubmit={async (event) => {
+  return <PostForm className="form-stack note-form" onSubmit={async (event) => {
     if (await write({ action: "saveVariable", ...formFields(event), variableId: variable?.id })) finish();
   }}>
     <label>Variable name <input name="name" required maxLength={128} defaultValue={variable?.name} /></label>
@@ -38,7 +39,7 @@ function VariableEditor({ variable, write, finish }: { variable?: EnvironmentVar
     <p>Examples are visible placeholders.</p>
     <div className="inline-actions"><button>Save variable</button>
       <button type="button" className="secondary-button" onClick={finish}>Cancel</button></div>
-  </form>;
+  </PostForm>;
 }
 
 function ProfileCard({ profile, write, readActual, reveal, clearReveal, notify }: {
@@ -57,7 +58,7 @@ function ProfileCard({ profile, write, readActual, reveal, clearReveal, notify }
   return <section className="panel" aria-label={profile.label}>
     <div className="section-heading">
       <h2>{profile.label}</h2>
-      <form className="inline-actions" onSubmit={async (event) => { await save({ action: "saveProfile", ...formFields(event) }); }}>
+      <PostForm className="inline-actions" onSubmit={async (event) => { await save({ action: "saveProfile", ...formFields(event) }); }}>
         <label>Profile name <input name="label" defaultValue={profile.label} required maxLength={100} /></label>
         <button className="secondary-button">Rename profile</button>
         <button className="secondary-button" type="button" onClick={() => {
@@ -66,7 +67,7 @@ function ProfileCard({ profile, write, readActual, reveal, clearReveal, notify }
             void save({ action: "deleteProfile" });
           }
         }}>Delete profile</button>
-      </form>
+      </PostForm>
     </div>
     <h3>Commands and runtimes</h3>
     <button type="button" className="secondary-button" onClick={() => setEditingItem("new")}>Add setup item</button>
@@ -113,7 +114,7 @@ function ProfileCard({ profile, write, readActual, reveal, clearReveal, notify }
           void save({ action: "deleteVariable", variableId: variable.id });
         }}>Delete variable</button>
       </div>
-      {secretFor === variable.id && <form className="form-stack note-form" onSubmit={async (event) => {
+      {secretFor === variable.id && <PostForm className="form-stack note-form" onSubmit={async (event) => {
         const form = event.currentTarget;
         const fields = formFields(event);
         form.reset();
@@ -123,7 +124,7 @@ function ProfileCard({ profile, write, readActual, reveal, clearReveal, notify }
         <label>Actual value <input type="password" autoComplete="off" name="actual" maxLength={16_384} /></label>
         <div className="inline-actions"><button>Save actual value</button>
           <button type="button" className="secondary-button" onClick={() => setSecretFor(undefined)}>Cancel</button></div>
-      </form>}
+      </PostForm>}
     </article>)}
   </section>;
 }
@@ -189,13 +190,13 @@ export function RepositorySetup({ repositoryId, profiles }: { repositoryId: stri
     <section className="panel" aria-labelledby="setup-heading">
       <h2 id="setup-heading">Setup &amp; Environment</h2>
       <p>Commands are saved as text. Use the <Link href="/vault">vault</Link> for actual environment values.</p>
-      <form className="inline-actions" onSubmit={async (event) => {
+      <PostForm className="inline-actions" onSubmit={async (event) => {
         const form = event.currentTarget;
         if (await write({ action: "saveProfile", ...formFields(event) })) form.reset();
       }}>
         <label>New profile name <input name="label" required maxLength={100} placeholder="Development" /></label>
         <button>Add profile</button>
-      </form>
+      </PostForm>
       {profiles.length === 0 && <p>No setup profiles yet.</p>}
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}

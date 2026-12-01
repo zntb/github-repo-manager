@@ -1,6 +1,17 @@
 import { expect } from "@playwright/test";
 import { test } from "./setup";
 
+test("the unhydrated credential form cannot submit token fields", async ({ app, browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    const page = await context.newPage();
+    await page.goto(`${app.origin}/connections`);
+    await expect(page.getByLabel("Fine-grained GitHub token")).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Connect credential" })).toBeDisabled();
+    await expect(page.locator("form")).toHaveAttribute("method", "post");
+  } finally { await context.close(); }
+});
+
 test("connects two logins and different resource owners without returning tokens", async ({ app, page }) => {
   await page.goto(`${app.origin}/vault`);
   await page.getByLabel("Passphrase").fill("fixture words for the vault");

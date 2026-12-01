@@ -4,8 +4,10 @@ import { connection } from "next/server";
 import { loadCatalogue } from "@/server/catalogue";
 import { repositoryNotes } from "@/server/repository-local";
 import { repositorySetup } from "@/server/setup";
+import { stackRecords } from "@/server/stack";
 import { RemoveRepository, RepositoryNotes } from "./notes";
 import { RepositorySetup } from "./setup";
+import { RepositoryStack } from "./stack";
 
 function LocalDate({ value, fallback = "Unavailable" }: { value?: string | null; fallback?: string }) {
   if (!value) return fallback;
@@ -22,17 +24,20 @@ export default async function RepositoryPage({ params, searchParams }: {
   const [repository] = loadCatalogue(id);
   if (!repository) notFound();
   const requested = (await searchParams).section;
-  const section = requested === "notes" || requested === "setup" ? requested : "overview";
+  const section = requested === "notes" || requested === "setup" || requested === "stack" ? requested : "overview";
+  const stacks = section === "stack" ? stackRecords(id) : undefined;
 
   return (
     <>
       <div className="page-heading"><h1>{repository.fullName}</h1><a href={repository.webUrl} rel="noreferrer">Open on GitHub</a></div>
       <nav className="detail-nav" aria-label="Repository sections">
         <Link href={`/repositories/${id}`} aria-current={section === "overview" ? "page" : undefined}>Overview</Link>
+        <Link href={`/repositories/${id}?section=stack`} aria-current={section === "stack" ? "page" : undefined}>Stack</Link>
         <Link href={`/repositories/${id}?section=notes`} aria-current={section === "notes" ? "page" : undefined}>Notes</Link>
         <Link href={`/repositories/${id}?section=setup`} aria-current={section === "setup" ? "page" : undefined}>Setup &amp; Environment</Link>
       </nav>
       {section === "notes" ? <RepositoryNotes repositoryId={id} notes={repositoryNotes(id)} /> :
+      section === "stack" ? <RepositoryStack repositoryId={id} detected={stacks?.detected.get(id)} overrides={stacks?.overrides.get(id)} stale={false} /> :
       section === "setup" ? <RepositorySetup repositoryId={id} profiles={repositorySetup(id)} /> : <>
       <section className="panel" aria-labelledby="overview-heading">
         <h2 id="overview-heading">Overview</h2>

@@ -12,7 +12,7 @@ await new Promise((resolve, reject) => {
 });
 const { port } = server.address();
 process.env.REPO_MANAGER_ORIGIN = `http://${hostname}:${port}`;
-const app = next({ dev: true, hostname, port, httpServer: server });
+const app = next({ dev: false, hostname, port, httpServer: server });
 await app.prepare();
 server.on("request", app.getRequestHandler());
 process.send(port);

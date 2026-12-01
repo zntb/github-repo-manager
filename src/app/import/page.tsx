@@ -1,5 +1,6 @@
 "use client";
 
+import { PostForm } from "../post-form";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import type { DiscoveryEntry } from "@/lib/repository";
@@ -90,11 +91,11 @@ export default function ImportPage() {
                 {connections.map(connection => <option key={connection.id} value={connection.id}>{connection.label} ({connection.resourceOwner})</option>)}
               </select>
               <button type="button" disabled={pending} onClick={() => discover([1])}>Discover repositories</button>
-              <form className="form-stack" onSubmit={direct}>
+              <PostForm className="form-stack" onSubmit={direct}>
                 <label htmlFor="lookup">Repository name or GitHub URL</label>
                 <input id="lookup" name="lookup" placeholder="owner/repository" required maxLength={500} />
                 <button disabled={pending}>Look up repository</button>
-              </form>
+              </PostForm>
             </div>
           )}
         {pending && <p role="status">Checking GitHub…</p>}

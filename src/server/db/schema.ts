@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { blob, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import type { Detection, PrimaryStack, StackEvidence, StackTag } from "../../lib/stack";
 
 export const vault = sqliteTable("vault", {
   id: integer().primaryKey(),
@@ -111,3 +112,21 @@ export const variables = sqliteTable("environment_variable", {
   example: text().notNull(),
   secretId: text("secret_id").unique().references(() => secrets.id),
 }, (table) => [uniqueIndex("unique_environment_name").on(table.profileId, table.name)]);
+
+export const detections = sqliteTable("stack_detection", {
+  repositoryId: text("repository_id").primaryKey().notNull().references(() => repositories.id, { onDelete: "cascade" }),
+  sourceSha: text("source_sha"),
+  version: integer().notNull(),
+  status: text().$type<Detection["status"]>().notNull(),
+  primary: text("primary_stack").$type<PrimaryStack>().notNull(),
+  tags: text({ mode: "json" }).$type<StackTag[]>().notNull(),
+  evidence: text({ mode: "json" }).$type<StackEvidence[]>().notNull(),
+  checkedAt: text("checked_at").notNull(),
+}, (table) => [check("stack_detection_status", sql`${table.status} in ('complete', 'partial', 'empty')`)]);
+
+export const overrides = sqliteTable("stack_override", {
+  repositoryId: text("repository_id").primaryKey().notNull().references(() => repositories.id, { onDelete: "cascade" }),
+  primary: text("primary_stack").$type<PrimaryStack>(),
+  additions: text({ mode: "json" }).$type<StackTag[]>().notNull(),
+  suppressions: text({ mode: "json" }).$type<StackTag[]>().notNull(),
+});

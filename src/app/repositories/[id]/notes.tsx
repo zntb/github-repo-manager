@@ -1,5 +1,6 @@
 "use client";
 
+import { PostForm } from "../../post-form";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import type { Note } from "@/lib/notes";
@@ -36,14 +37,14 @@ export function RepositoryNotes({ repositoryId, notes }: { repositoryId: string;
         <h2 id="notes-heading">Notes</h2>
         <button type="button" disabled={pending || editing === "new"} onClick={() => setEditing("new")}>Add note</button>
       </div>
-      {editing && <form className="form-stack note-form" key={editing === "new" ? "new" : editing.id} onSubmit={submit}>
+      {editing && <PostForm className="form-stack note-form" key={editing === "new" ? "new" : editing.id} onSubmit={submit}>
         <label htmlFor="note-title">Note title</label>
         <input id="note-title" name="title" defaultValue={editing === "new" ? "" : editing.title} maxLength={160} required />
         <label htmlFor="note-body">Note body</label>
         <textarea id="note-body" name="body" defaultValue={editing === "new" ? "" : editing.body} rows={6} maxLength={65_536} />
         <div className="inline-actions"><button disabled={pending}>Save note</button>
           <button type="button" className="secondary-button" disabled={pending} onClick={() => setEditing(undefined)}>Cancel</button></div>
-      </form>}
+      </PostForm>}
       {message && <p role="alert">{message}</p>}
       {notes.length === 0 ? <p>No notes yet.</p> : notes.map(note => (
         <article className="note" key={note.id}>

@@ -1,5 +1,6 @@
 "use client";
 
+import { PostForm } from "../post-form";
 import { useEffect, useState, type FormEvent } from "react";
 import { localApi, vaultChannelName } from "../client-http";
 
@@ -64,7 +65,7 @@ export default function VaultPage() {
           {!status ? "Checking vault" : status.unlocked ? "Vault unlocked" : status.exists ? "Vault locked" : "Set up your vault"}
         </h2>
         {status && (
-          <form onSubmit={submit} className="form-stack">
+          <PostForm onSubmit={submit} className="form-stack">
             {!status.unlocked && (
               <>
                 <p>{status.exists ? "Unlock the vault to connect to GitHub or access saved secrets." :
@@ -78,7 +79,7 @@ export default function VaultPage() {
             <button type="submit" disabled={pending}>
               {status.unlocked ? "Lock vault" : status.exists ? "Unlock vault" : "Create vault"}
             </button>
-          </form>
+          </PostForm>
         )}
         {!status && message && <p role="alert">{message}</p>}
       </section>
