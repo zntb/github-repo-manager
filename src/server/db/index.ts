@@ -1,27 +1,13 @@
 import "server-only";
 import { mkdirSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
+import { databasePath } from "./path";
 import * as schema from "./schema";
 
-export function databasePath(
-  env: Record<string, string | undefined> = process.env,
-  platform = process.platform,
-  home = homedir(),
-): string {
-  const override = env.REPO_MANAGER_DB_PATH;
-  if (override) return resolve(override);
-
-  const defaultDataDir = platform === "win32"
-    ? join(home, "AppData", "Local")
-    : join(home, ".local", "share");
-  const configuredDir = platform === "win32" ? env.LOCALAPPDATA : env.XDG_DATA_HOME;
-  const dataDir = configuredDir && isAbsolute(configuredDir) ? configuredDir : defaultDataDir;
-  return join(dataDir, "github-repo-manager", "catalogue.sqlite3");
-}
+export { databasePath } from "./path";
 
 export function openDatabase(path: string, migrationsFolder = resolve("drizzle")) {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });

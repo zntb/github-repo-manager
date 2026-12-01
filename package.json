@@ -13,7 +13,10 @@
     "typecheck": "node --import ./scripts/next-env.mjs ./node_modules/next/dist/bin/next typegen && tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "test:unit": "vitest run",
-    "test:e2e": "npm run build && playwright test"
+    "test:e2e": "npm run build && playwright test",
+    "db:backup": "node scripts/database.ts backup",
+    "db:restore": "node scripts/database.ts restore",
+    "db:verify": "node scripts/database.ts verify"
   },
   "dependencies": {
     "better-sqlite3": "13.2.0",
