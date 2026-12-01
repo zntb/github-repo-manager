@@ -59,9 +59,9 @@ Use temporary SQLite instances, synthetic secrets, a controllable clock where ne
 
 ## 05 — Discover repositories and import explicit selections
 
-- [ ] Paginate authenticated-user or configured-organization repository discovery via validated GitHub Link URLs. Keep selection across pages and expose owner, visibility, credential, already-imported state, and accessible loading, empty, retry, and error states.
-- [ ] Add direct lookup by validated `owner/repository` or `github.com` repository URL and construct the API request from parsed components. Discovery only previews results. Revalidate selected repository identity and access under the selected credential before importing.
-- [ ] In one transaction per imported record, upsert by GitHub repository node ID and link the credential with its access outcome. Update remote names and ownership on rename or transfer. Preserve other links and local data. Persist description, visibility, verified web link, archived and fork flags, default branch, GitHub creation, modification, and pushed timestamps. [GitHub repository endpoints](https://docs.github.com/en/rest/repos/repos)
+- [x] Paginate authenticated-user or configured-organization repository discovery via validated GitHub Link URLs. Keep selection across pages and expose owner, visibility, credential, already-imported state, and accessible loading, empty, retry, and error states.
+- [x] Add direct lookup by validated `owner/repository` or `github.com` repository URL and construct the API request from parsed components. Discovery only previews results. Revalidate selected repository identity and access under the selected credential before importing.
+- [x] In one transaction per imported record, upsert by GitHub repository node ID and link the credential with its access outcome. Update remote names and ownership on rename or transfer. Preserve other links and local data. Persist description, visibility, verified web link, archived and fork flags, default branch, GitHub creation, modification, and pushed timestamps. [GitHub repository endpoints](https://docs.github.com/en/rest/repos/repos)
 - **Vitest** — Cover pagination and off-host links, invalid lookup input, selection enforcement, cross-credential deduplication, and rename or transfer without losing local fields.
 - **Playwright** — Preview across pages, verify the catalogue stays empty before import, import only selected rows, and reimport a renamed repository via a second credential without adding a duplicate.
 
@@ -156,3 +156,4 @@ Use temporary SQLite instances, synthetic secrets, a controllable clock where ne
 | 2026-12-01 | 02 | `4eb12ad` | TypeScript, ESLint, 4 Vitest tests, 2 Chromium Playwright tests, production build, and diff checks passed on Windows. The browser test restarted against the same SQLite file. |
 | 2026-12-01 | 03 | `bc2c629` | TypeScript, ESLint, 8 Vitest tests, 3 Chromium Playwright tests, production build, and diff checks passed. Verified wrong passphrase rejection, explicit lock, session expiry, and restart. |
 | 2026-12-01 | 04 | `7be06cc` | TypeScript, ESLint, 11 Vitest tests, 4 Chromium Playwright tests, production build, and diff checks passed. Browser fixtures covered two logins and two scopes for one login. |
+| 2026-12-01 | 05 | `b926dcf` | TypeScript, ESLint, 13 Vitest tests, 5 Chromium Playwright tests, production build, and diff checks passed. Verified preview-only discovery, across-page selection, direct lookup, and stable-ID reimport. |
