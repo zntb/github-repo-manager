@@ -127,9 +127,9 @@ Use temporary SQLite instances, synthetic secrets, a controllable clock where ne
 
 ## 14 — Rotate the vault passphrase and verify secret boundaries
 
-- [ ] Add passphrase change with old-passphrase verification and atomic rewrapping of the existing data key. Invalidate other sessions and refresh the active session safely. Verify pre-existing PATs and actual values remain usable with the new passphrase.
-- [ ] Audit route guards, cookie expiry, server-only imports, and cache policy. Verify fixture secrets never appear in SQLite or WAL, logs, URLs, error payloads, ordinary responses, prerendered pages, search data, or browser storage. Verify off-host links never receive authorization and outbound requests never include local notes or environment values.
-- [ ] Document that forgotten passphrases cannot unlock ciphertext. Explain local recovery limits, clipboard exposure, and the effects of a compromised machine.
+- [x] Add passphrase change with old-passphrase verification and atomic rewrapping of the existing data key. Invalidate other sessions and refresh the active session safely. Verify pre-existing PATs and actual values remain usable with the new passphrase.
+- [x] Audit route guards, cookie expiry, server-only imports, and cache policy. Verify fixture secrets never appear in SQLite or WAL, logs, URLs, error payloads, ordinary responses, prerendered pages, search data, or browser storage. Verify off-host links never receive authorization and outbound requests never include local notes or environment values.
+- [x] Document that forgotten passphrases cannot unlock ciphertext. Explain local recovery limits, clipboard exposure, and the effects of a compromised machine.
 - **Vitest** — Verify rewrap atomicity, old-passphrase rejection, session invalidation, authorization and response redaction, and raw SQLite/WAL scans for fixture plaintext with live WAL content.
 - **Playwright** — Change the passphrase, verify a second session locks, reopen with the new passphrase, and exercise denied cross-origin requests, no-store secret responses, and masking after expiry.
 
@@ -165,3 +165,4 @@ Use temporary SQLite instances, synthetic secrets, a controllable clock where ne
 | 2026-12-01 | 11 | `5b2d21e` | TypeScript, ESLint, 26 Vitest tests, 12 Chromium Playwright tests, production build, and diff checks passed. Verified concurrent local edits, credential fallback and revision guards, branch changes, empty repositories, and preservation of stale commits. |
 | 2026-12-01 | 12 | `e404f03` | TypeScript, ESLint, 29 Vitest tests, 13 Chromium Playwright tests, production build, and diff checks passed. Verified practical technology signals, bounded reads, version-aware reuse, and stale evidence after a partial scan. |
 | 2026-12-01 | 13 | `d9e96e7` | TypeScript, ESLint, 33 Vitest tests, 14 Chromium Playwright tests, production build, and diff checks passed. Verified 304 reuse and recovery, credential-scoped validators, bounded retry, rate-limit deferral, and restarting and retrying a mixed bulk result. |
+| 2026-12-01 | 14 | `fba267f` | TypeScript, ESLint, 34 Vitest tests, 15 Chromium Playwright tests, production build, and diff checks passed. Verified rewrap, session invalidation and expiry, cross-origin rejection, sanitized responses and logs, and raw SQLite and WAL files. |
