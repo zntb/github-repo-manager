@@ -39,11 +39,34 @@ The app validates the loopback Host and requires the same origin for state-chang
 ## Connect and import
 
 1. Initialize the vault or unlock it.
-2. In GitHub, create a **fine-grained personal access token**. Select the personal account or organization as the resource owner and choose the repositories you want to manage. Grant **Metadata read** and **Contents read**. An organization can require approval before the token can access private repositories. [GitHub token setup](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)
-3. In **Connections**, enter a label, owner type, resource owner, and token. Add separate credentials for additional resource owners or repository selections under the same login.
+2. Create a [fine-grained personal access token](#fine-grained-github-token).
+3. In **Connections**, enter a label, owner type, resource owner, and token. Use the same resource owner you selected in GitHub.
 4. In **Import**, select the credential, discover repositories or look up a GitHub repository URL, and import the checked rows. Observed access depends on the token, selected repositories, and organization policy.
 
 The app uses GitHub REST API GET requests. Replace an expired or rejected token in Connections. Replacement requires the original GitHub account and resets observed access. Disconnect removes the local encrypted token and access links. Repositories with no remaining links stay in the catalogue as local-only.
+
+## Fine-grained GitHub token
+
+The app needs two **repository permissions**.
+
+| Permission | Access | What the app uses it for |
+| --- | --- | --- |
+| Metadata | Read-only | List repositories, look up repository details, and read the language breakdown used for fallback stack detection. [GitHub repository endpoints](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10) |
+| Contents | Read-only | Read the latest default-branch commit and the repository files used for stack detection. [GitHub commit endpoints](https://docs.github.com/en/rest/commits/commits?apiVersion=2026-03-10#list-commits) · [GitHub contents endpoints](https://docs.github.com/en/rest/repos/contents?apiVersion=2026-03-10#get-repository-content) |
+
+Leave account and organization permissions unset. The app can verify the signed-in GitHub account without an account permission. Leave all other repository permissions unset and both required permissions at **Read-only**. [GitHub account verification endpoint](https://docs.github.com/en/rest/users/users?apiVersion=2026-03-10#get-the-authenticated-user)
+
+### Create the token
+
+1. In GitHub, go to **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**. You can also use the [token form with Contents read prefilled](https://github.com/settings/personal-access-tokens/new?name=GitHub%20Repository%20Manager&contents=read).
+2. Give the token a name and choose an expiration. Under **Resource owner**, choose your GitHub account for personal repositories or the organization that owns the repositories. Create a separate token for each additional resource owner. [GitHub token setup](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token)
+3. Under **Repository access**, choose **Only select repositories** and select the repositories to manage. Under **Permissions**, set **Contents** to **Read-only** and confirm **Metadata** is **Read-only**. GitHub may preselect Metadata.
+4. Generate the token. Unlock the app’s vault and paste the token into **Connections → Fine-grained GitHub token**. The app stores it encrypted in local SQLite. The local server sends it over HTTPS to GitHub’s API for authentication.
+
+### If a repository is missing
+
+- **A private repository is missing from Import**. Check the token’s resource owner and repository selection, and confirm your GitHub account can access the repository. If an organization requires approval, a pending token can reach only public resources until approval. [GitHub organization approval](https://docs.github.com/en/organizations/managing-programmatic-access-to-your-organization/managing-requests-for-personal-access-tokens-in-your-organization)
+- **Import works, but commit or stack sync fails**. Check **Contents → Read-only** on the token. Then retry the sync. [GitHub fine-grained permission reference](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens?apiVersion=2026-03-10)
 
 ## Database location
 
@@ -126,3 +149,4 @@ npm run smoke
 ```
 
 Tests use temporary SQLite catalogues and a GitHub fixture transport with synthetic credentials. See [the build plan](build-plan.md) for completed checks and remaining platform or live GitHub verification.
+
