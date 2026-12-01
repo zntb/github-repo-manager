@@ -35,9 +35,9 @@ Use temporary SQLite instances, synthetic secrets, a controllable clock where ne
 
 ## 02 — Add the SQLite migration foundation
 
-- [ ] Resolve a user-specific application-data path on Windows and Linux and support a documented local override. Open SQLite with foreign keys, WAL, and a busy timeout. Keep DB, WAL, SHM, and local configuration out of the source tree by default and ignored if overridden into it.
-- [ ] Check in migrations. Start with vault, secret, account, credential, repository, and repository-credential tables. Use stable local record IDs for secret binding and unique GitHub node IDs for account and repository identity. Require unique repository/credential pairs and foreign-key relationships. Extend the schema additively in the steps that need sync snapshots, stack data, notes, and setup profiles.
-- [ ] Define explicit server-side persistence and response types. Make initialization and migrations safe to rerun. Keep SQLite and data access modules server-only.
+- [x] Resolve a user-specific application-data path on Windows and Linux and support a documented local override. Open SQLite with foreign keys, WAL, and a busy timeout. Keep DB, WAL, SHM, and local configuration out of the source tree by default and ignored if overridden into it.
+- [x] Check in migrations. Start with vault, secret, account, credential, repository, and repository-credential tables. Use stable local record IDs for secret binding and unique GitHub node IDs for account and repository identity. Require unique repository/credential pairs and foreign-key relationships. Extend the schema additively in the steps that need sync snapshots, stack data, notes, and setup profiles.
+- [x] Define explicit server-side persistence and response types. Make initialization and migrations safe to rerun. Keep SQLite and data access modules server-only.
 - **Vitest** — Apply fresh migrations, reopen and migrate a seeded database, reject duplicate IDs and invalid foreign keys, and check the SQLite connection settings.
 - **Playwright** — Launch against a fresh path override and reach the empty catalogue after migration. Restart against the same path and verify the catalogue still opens.
 
@@ -153,3 +153,4 @@ Use temporary SQLite instances, synthetic secrets, a controllable clock where ne
 | Date | Step | Implementation commit | Verification and remaining gaps |
 | --- | --- | --- | --- |
 | 2026-12-01 | 01 | `7492608` | TypeScript, ESLint, 2 Vitest tests, 1 Chromium Playwright test, production build, and diff check passed. The Windows native SQLite driver loaded and ran a query. Linux setup remains unverified because WSL access was denied. |
+| 2026-12-01 | 02 | `4eb12ad` | TypeScript, ESLint, 4 Vitest tests, 2 Chromium Playwright tests, production build, and diff checks passed on Windows. The browser test restarted against the same SQLite file. |
