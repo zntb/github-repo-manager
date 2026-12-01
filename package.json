@@ -1,0 +1,36 @@
+{
+  "name": "github-repo-manager",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.22.1 <25"
+  },
+  "scripts": {
+    "dev": "node --import ./scripts/next-env.mjs ./node_modules/next/dist/bin/next dev --hostname 127.0.0.1",
+    "build": "node --import ./scripts/next-env.mjs ./node_modules/next/dist/bin/next build",
+    "start": "node --import ./scripts/next-env.mjs ./node_modules/next/dist/bin/next start --hostname 127.0.0.1",
+    "typecheck": "node --import ./scripts/next-env.mjs ./node_modules/next/dist/bin/next typegen && tsc --noEmit",
+    "lint": "eslint . --max-warnings 0",
+    "test:unit": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "better-sqlite3": "13.2.0",
+    "drizzle-orm": "0.45.4",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "0.0.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.19.4",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "eslint": "10.16.0",
+    "eslint-config-next": "16.4.6",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}
