@@ -1,0 +1,46 @@
+import { randomBytes } from "node:crypto";
+import { expect, test } from "vitest";
+import { guardRequest } from "../src/server/http";
+import { seal, unseal, unwrapKey, wrapKey } from "../src/server/vault/crypto";
+import { idleMilliseconds, VaultSessions } from "../src/server/vault/sessions";
+
+test("scrypt wrapping only opens under the correct passphrase", async () => {
+  const key = randomBytes(32);
+  const envelope = await wrapKey("correct fixture passphrase", key);
+  await expect(unwrapKey("wrong fixture passphrase", envelope)).resolves.toBeUndefined();
+  await expect(unwrapKey("correct fixture passphrase", envelope)).resolves.toEqual(key);
+});
+
+test("secret encryption authenticates ciphertext and record identity", () => {
+  const key = randomBytes(32);
+  const ciphertext = seal(key, "record:1:field", Buffer.from("fixture-value"));
+  const second = seal(key, "record:1:field", Buffer.from("fixture-value"));
+  expect(ciphertext.nonce).not.toEqual(second.nonce);
+  expect(unseal(key, "record:1:field", ciphertext).toString()).toBe("fixture-value");
+  expect(() => unseal(key, "record:2:field", ciphertext)).toThrow();
+  ciphertext.tag[0] ^= 0x80;
+  expect(() => unseal(key, "record:1:field", ciphertext)).toThrow();
+});
+
+test("a session expires when idle and an empty process cannot recover it", () => {
+  let time = 0;
+  const sessions = new VaultSessions(() => time);
+  const { token } = sessions.create(Buffer.alloc(32, 1));
+  time += idleMilliseconds - 1;
+  const session = sessions.get(token, true)!;
+  expect(new VaultSessions().get(token)).toBeUndefined();
+  time += idleMilliseconds;
+  expect(sessions.get(token)).toBeUndefined();
+  expect(session.key).toEqual(Buffer.alloc(32));
+});
+
+test("state-changing requests must use the exact Host and origin", () => {
+  const origin = "http://127.0.0.1:3000";
+  const post = (host: string, supplied: string) => new Request(origin, {
+    method: "POST",
+    headers: { host, origin: supplied },
+  });
+  expect(() => guardRequest(post("127.0.0.1:3000", origin), origin)).not.toThrow();
+  expect(() => guardRequest(post("other.test", origin), origin)).toThrow();
+  expect(() => guardRequest(post("127.0.0.1:3000", "http://127.0.0.1:3001"), origin)).toThrow();
+});

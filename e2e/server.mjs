@@ -9,6 +9,7 @@ await new Promise((resolve, reject) => {
   server.listen(0, hostname, resolve);
 });
 const { port } = server.address();
+process.env.REPO_MANAGER_ORIGIN = `http://${hostname}:${port}`;
 const app = next({ dev: true, hostname, port, httpServer: server });
 await app.prepare();
 server.on("request", app.getRequestHandler());

@@ -19,11 +19,20 @@ a { color: var(--accent); }
 .frame { width: min(100% - 3rem, 76rem); margin-inline: auto; }
 .masthead { background: var(--surface); border-bottom: 1px solid var(--rule); }
 .header-inner { min-height: 4rem; display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 2rem; }
+.header-inner nav { display: flex; flex-wrap: wrap; gap: 1.25rem; }
 .brand { color: var(--ink); font-weight: 720; text-decoration: none; }
 .workspace { padding-block: clamp(2rem, 6vw, 4.5rem); }
 .workspace h1 { font-size: clamp(1.9rem, 4vw, 3rem); letter-spacing: -.035em; margin: 0 0 1.5rem; }
 .empty { border-block: 1px solid var(--rule); background: var(--surface); padding: 2rem 1.5rem; }
 .empty h2 { font-size: 1.125rem; margin: 0; }
 .empty p { margin: .55rem 0 0; color: var(--muted); line-height: 1.5; }
+.panel { background: var(--surface); border: 1px solid var(--rule); padding: 1.5rem; }
+.panel h2 { font-size: 1.25rem; margin: 0 0 1rem; }
+.form-stack { display: grid; justify-items: start; gap: .65rem; }
+.form-stack p { margin: 0 0 .4rem; max-width: 60ch; color: var(--muted); }
+input, button, select, textarea { font: inherit; }
+input, select, textarea { color: var(--ink); background: var(--surface); border: 1px solid var(--muted); border-radius: .25rem; padding: .5rem; max-width: 100%; }
+button { cursor: pointer; color: var(--surface); background: var(--accent); border: 1px solid var(--accent); border-radius: .25rem; padding: .55rem .85rem; }
+button:disabled { opacity: .65; cursor: wait; }
 .skip-link { position: absolute; top: .5rem; left: .5rem; padding: .5rem; background: var(--surface); }
 .skip-link:not(:focus) { clip-path: inset(50%); }
