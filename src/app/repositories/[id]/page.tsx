@@ -2,7 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { loadCatalogue } from "@/server/catalogue";
+import { database } from "@/server/db";
 import { linkedCredentials } from "@/server/github/credentials";
+import { repositorySyncRecords } from "@/server/github/sync";
 import { repositoryNotes } from "@/server/repository-local";
 import { repositorySetup } from "@/server/setup";
 import { stackRecords } from "@/server/stack";
@@ -10,6 +12,7 @@ import { RemoveRepository, RepositoryNotes } from "./notes";
 import { RepositoryCredentials } from "./credentials";
 import { RepositorySetup } from "./setup";
 import { RepositoryStack } from "./stack";
+import { SyncRepository } from "./sync";
 
 function LocalDate({ value, fallback = "Unavailable" }: { value?: string | null; fallback?: string }) {
   if (!value) return fallback;
@@ -28,6 +31,9 @@ export default async function RepositoryPage({ params, searchParams }: {
   const requested = (await searchParams).section;
   const section = requested === "notes" || requested === "setup" || requested === "stack" ? requested : "overview";
   const stacks = section === "stack" ? stackRecords(id) : undefined;
+  const detected = stacks?.detected.get(id);
+  const [sync] = repositorySyncRecords(database(), id);
+  const links = section === "overview" ? linkedCredentials(id) : [];
 
   return (
     <>
@@ -39,7 +45,8 @@ export default async function RepositoryPage({ params, searchParams }: {
         <Link href={`/repositories/${id}?section=setup`} aria-current={section === "setup" ? "page" : undefined}>Setup &amp; Environment</Link>
       </nav>
       {section === "notes" ? <RepositoryNotes repositoryId={id} notes={repositoryNotes(id)} /> :
-      section === "stack" ? <RepositoryStack repositoryId={id} detected={stacks?.detected.get(id)} overrides={stacks?.overrides.get(id)} stale={false} /> :
+      section === "stack" ? <RepositoryStack repositoryId={id} detected={detected} overrides={stacks?.overrides.get(id)}
+        stale={Boolean(detected && sync && (sync.commitState === "stale" || detected.sourceSha !== sync.commitSha))} /> :
       section === "setup" ? <RepositorySetup repositoryId={id} profiles={repositorySetup(id)} /> : <>
       <section className="panel" aria-labelledby="overview-heading">
         <h2 id="overview-heading">Overview</h2>
@@ -51,13 +58,18 @@ export default async function RepositoryPage({ params, searchParams }: {
           <div><dt>Created on GitHub</dt><dd><LocalDate value={repository.githubCreatedAt} /></dd></div>
           <div><dt>Modified on GitHub</dt><dd><LocalDate value={repository.githubUpdatedAt} /></dd></div>
           <div><dt>Last pushed on GitHub</dt><dd><LocalDate value={repository.githubPushedAt} /></dd></div>
-          <div><dt>Latest default-branch commit date</dt><dd>Unavailable</dd></div>
+          <div><dt>Latest default-branch commit</dt><dd>{sync?.commitSha && sync.commitUrl ?
+            <><a href={sync.commitUrl} rel="noreferrer"><code>{sync.commitSha.slice(0, 7)}</code></a> {sync.commitSubject}
+              {sync.commitState === "stale" && <span> · stale snapshot</span>}</> :
+            sync?.commitState === "empty" ? "Repository is empty" : "Unavailable"}</dd></div>
+          <div><dt>Latest default-branch commit date</dt><dd><LocalDate value={sync?.commitDate} /></dd></div>
           <div><dt>Last local edit</dt><dd><LocalDate value={repository.localEditedAt} fallback="Never edited" /></dd></div>
-          <div><dt>Last sync attempt</dt><dd>Never synced</dd></div>
-          <div><dt>Last complete sync</dt><dd>Never synced</dd></div>
+          <div><dt>Last sync attempt</dt><dd><LocalDate value={sync?.attemptedAt} fallback="Never synced" /></dd></div>
+          <div><dt>Last complete sync</dt><dd><LocalDate value={sync?.completedAt} fallback="Never synced" /></dd></div>
         </dl>
       </section>
-      <RepositoryCredentials repositoryId={id} links={linkedCredentials(id)} />
+      <SyncRepository repositoryId={id} enabled={links.length > 0} latest={sync} />
+      <RepositoryCredentials repositoryId={id} links={links} />
       <RemoveRepository repositoryId={id} fullName={repository.fullName} />
       </>}
     </>

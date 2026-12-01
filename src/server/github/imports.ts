@@ -1,10 +1,10 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import type { NextRequest } from "next/server";
 import type { DiscoveryEntry, RemoteRepository, RepositoryLocator } from "../../lib/repository";
 import { database, type AppDatabase } from "../db";
-import { repositories, repositoryCredentials } from "../db/schema";
+import { repositories, repositoryCredentials, syncRecords } from "../db/schema";
 import { RequestError } from "../http";
 import { readSecret, requireVault } from "../vault";
 import { GitHubFailure, github, repositoryLocator } from "./client";
@@ -37,9 +37,13 @@ export function persistImport(db: AppDatabase, credentialId: string, revision: n
     if (getCredential(credentialId, tx).revision !== revision) {
       throw new RequestError(409, "This credential changed. Discover repositories again.");
     }
+    const previous = tx.select().from(repositories).where(eq(repositories.nodeId, entry.nodeId)).get();
     const record = tx.insert(repositories).values({ id: randomUUID(), ...entry })
       .onConflictDoUpdate({ target: repositories.nodeId, set: entry })
       .returning({ id: repositories.id }).get();
+    if (previous && (previous.defaultBranch !== entry.defaultBranch || previous.fullName !== entry.fullName)) {
+      tx.update(syncRecords).set({ commitState: "stale" }).where(eq(syncRecords.repositoryId, record.id)).run();
+    }
     const checkedAt = new Date().toISOString();
     const observed = { access: "available", checkedAt, lastSuccessAt: checkedAt };
     tx.insert(repositoryCredentials).values({ repositoryId: record.id, credentialId, ...observed })

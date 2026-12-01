@@ -1,0 +1,102 @@
+import { randomBytes } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { expect, test } from "vitest";
+import type { RemoteRepository } from "../src/lib/repository";
+import { openDatabase } from "../src/server/db";
+import { accounts, credentials, repositories, repositoryCredentials, secrets, syncRecords } from "../src/server/db/schema";
+import { GitHubClient, GitHubFailure } from "../src/server/github/client";
+import { readSnapshots, syncRepository } from "../src/server/github/sync";
+import { repositoryLocalAction, repositoryNotes } from "../src/server/repository-local";
+import { encryptedSecret } from "../src/server/vault";
+import { fixtureRepository } from "./support/github";
+
+const initial: RemoteRepository = {
+  nodeId: "stable", name: "test", fullName: "alpha/test", owner: "alpha", visibility: "private",
+  webUrl: "https://github.com/alpha/test", archived: false, fork: false, defaultBranch: "main",
+  githubCreatedAt: "2025-01-01", githubUpdatedAt: null, githubPushedAt: null, description: null,
+};
+const sha = "a".repeat(40);
+const commit = { sha, subject: "Fixture commit", date: null, url: `${initial.webUrl}/commit/${sha}` };
+
+function seed() {
+  const { orm, client } = openDatabase(":memory:");
+  const key = randomBytes(32);
+  orm.insert(repositories).values({ id: "local", ...initial }).run();
+  orm.insert(accounts).values({ id: "user", nodeId: "user", login: "alpha" }).run();
+  for (const id of ["preferred", "alternate"]) {
+    const record = encryptedSecret(key, `credential:${id}:token`, id, id);
+    orm.insert(secrets).values(record).run();
+    orm.insert(credentials).values({ id, secretId: id, accountId: "user", resourceOwner: "alpha",
+      ownerKind: "personal", label: id, validation: "observed", validatedAt: "2026-01-01" }).run();
+    orm.insert(repositoryCredentials).values({ credentialId: id, repositoryId: "local", access: "available",
+      checkedAt: "2026-01-01", preferred: id === "preferred" }).run();
+  }
+  return { orm, client, key: () => key };
+}
+
+test("refetches metadata when the default branch changes and treats a confirmed empty result as success", async () => {
+  let metadata = 0;
+  const client = {
+    repository: async () => ({ ...initial, defaultBranch: ++metadata === 1 ? "main" : "stable" }),
+    latestCommit: async (_token: string, repository: RemoteRepository) => {
+      if (repository.defaultBranch === "main") throw new GitHubFailure("unavailable", 404);
+      return commit;
+    },
+  };
+  await expect(readSnapshots(client, "fixture", initial)).resolves.toMatchObject({
+    metadata: { defaultBranch: "stable" }, commit,
+  });
+  const empty = new GitHubClient(async url => String(url).includes("/commits")
+    ? Response.json({ message: "Git Repository is empty." }, { status: 409 }) : Response.json(fixtureRepository));
+  const repository = await empty.repository("fixture", { owner: "test-org", name: "test" });
+  await expect(empty.latestCommit("fixture", repository)).resolves.toBeNull();
+});
+
+test("coalesces overlapping syncs, preserves local data, and tries other credentials on access failure", async () => {
+  const { orm, client, key } = seed();
+  try {
+    const seen: string[] = [];
+    let finish!: (value: typeof commit) => void;
+    const remote = {
+      repository: async (token: string) => {
+        seen.push(token);
+        if (token === "preferred") throw new GitHubFailure("permission", 403);
+        return { ...initial, description: "Refreshed" };
+      },
+      latestCommit: () => new Promise<typeof commit>(resolve => { finish = resolve; }),
+    };
+    const first = syncRepository(orm, "local", key, remote);
+    expect(syncRepository(orm, "local", key, remote)).toBe(first);
+    while (!finish) await new Promise(resolve => setTimeout(resolve, 0));
+    repositoryLocalAction(orm, { action: "saveNote", repositoryId: "local", title: "During sync", body: "Still local" }, "2026-12-01T10:00:00Z");
+    finish(commit);
+    expect(await first).toMatchObject({ status: "complete" });
+    expect(seen).toEqual(["preferred", "alternate"]);
+    expect(repositoryNotes("local", orm)[0].title).toBe("During sync");
+    expect(orm.select().from(repositories).get()).toMatchObject({ description: "Refreshed", localEditedAt: "2026-12-01T10:00:00Z" });
+    expect(orm.select().from(syncRecords).get()).toMatchObject({ commitSha: sha, commitDate: null });
+    const check = await syncRepository(orm, "local", key, {
+      repository: async () => ({ ...initial, description: "New metadata" }),
+      latestCommit: async () => { throw new GitHubFailure("unavailable", 404); },
+    });
+    expect(check.status).toBe("partial");
+    expect(orm.select().from(syncRecords).get()).toMatchObject({ commitState: "stale", commitSha: sha });
+    expect(orm.select().from(repositories).get()?.description).toBe("New metadata");
+  } finally { client.close(); }
+});
+
+test("discards remote writes after a credential revision changes while a job is in flight", async () => {
+  const { orm, client, key } = seed();
+  try {
+    let finish!: (value: RemoteRepository) => void;
+    const first = syncRepository(orm, "local", key, {
+      repository: () => new Promise(resolve => { finish = resolve; }),
+      latestCommit: async () => commit,
+    });
+    orm.update(credentials).set({ revision: 2 }).where(eq(credentials.id, "preferred")).run();
+    finish({ ...initial, description: "Stale result" });
+    await expect(first).rejects.toThrow(/credential changed/);
+    expect(orm.select().from(syncRecords).all()).toEqual([]);
+    expect(orm.select().from(repositories).get()?.description).toBeNull();
+  } finally { client.close(); }
+});

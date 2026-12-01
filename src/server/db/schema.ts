@@ -2,6 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { blob, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { Detection, PrimaryStack, StackEvidence, StackTag } from "../../lib/stack";
+import type { CommitState, SyncStatus } from "../../lib/sync";
 
 export const vault = sqliteTable("vault", {
   id: integer().primaryKey(),
@@ -142,4 +143,22 @@ export const validators = sqliteTable("github_validator", {
 }, (table) => [
   primaryKey({ columns: [table.credentialId, table.credentialRevision, table.endpoint, table.representation, table.repositoryId] }),
   index("validator_repository").on(table.repositoryId),
+]);
+
+export const syncRecords = sqliteTable("repository_sync", {
+  repositoryId: text("repository_id").primaryKey().notNull().references(() => repositories.id, { onDelete: "cascade" }),
+  status: text().$type<SyncStatus>().notNull(),
+  message: text().notNull(),
+  attemptedAt: text("attempted_at").notNull(),
+  completedAt: text("completed_at"),
+  metadataCheckedAt: text("metadata_checked_at"),
+  commitCheckedAt: text("commit_checked_at"),
+  commitState: text("commit_state").$type<CommitState>().notNull(),
+  commitSha: text("commit_sha"),
+  commitSubject: text("commit_subject"),
+  commitDate: text("commit_date"),
+  commitUrl: text("commit_url"),
+}, (table) => [
+  check("sync_outcome_status", sql`${table.status} in ('complete', 'partial', 'failed', 'deferred')`),
+  check("sync_commit_state", sql`${table.commitState} in ('unknown', 'current', 'stale', 'empty')`),
 ]);

@@ -48,8 +48,20 @@ export function installGitHubFixture() {
     if (url.pathname.startsWith("/repos/")) {
       const candidates = token === "github_pat_fixture_org" ? [renamed] :
         token === "github_pat_fixture_beta" ? [beta] : [core, extra, hidden];
-      const repository = candidates.find(({ full_name }) => url.pathname === `/repos/${full_name}`);
-      return repository ? Response.json(repository) : Response.json({}, { status: 404 });
+      const repository = candidates.find(({ full_name }) =>
+        url.pathname === `/repos/${full_name}` || url.pathname === `/repos/${full_name}/commits`);
+      if (!repository) return Response.json({}, { status: 404 });
+      const branch = state.branch ?? repository.default_branch;
+      if (url.pathname.endsWith("/commits")) {
+        if (state.commitDelay) await new Promise(resolve => setTimeout(resolve, state.commitDelay));
+        if (state.empty) return Response.json({ message: "Git Repository is empty." }, { status: 409 });
+        if (state.failCommits || url.searchParams.get("sha") !== branch) return Response.json({}, { status: 404 });
+        if (url.searchParams.get("per_page") !== "1") throw new Error("Unbounded commit request");
+        const sha = state.sha ?? "a".repeat(40);
+        return Response.json([{ sha, html_url: `${repository.html_url}/commit/${sha}`,
+          commit: { message: "Fixture commit\nSecond line", committer: { date: "2026-12-01T10:00:00Z" } } }]);
+      }
+      return Response.json({ ...repository, default_branch: branch });
     }
     return Response.json({ message: "Forbidden" }, { status: 403 });
   };

@@ -1,0 +1,20 @@
+export type SyncStatus = "complete" | "partial" | "failed" | "deferred";
+export type CommitState = "unknown" | "current" | "stale" | "empty";
+
+export interface CommitSnapshot {
+  sha: string;
+  subject: string;
+  date: string | null;
+  url: string;
+}
+
+export interface SyncOutcome {
+  repositoryId: string;
+  status: SyncStatus;
+  message: string;
+  attemptedAt: string;
+}
+
+export const syncLabels: Record<SyncStatus, string> = {
+  complete: "Complete", partial: "Partial", failed: "Failed", deferred: "Deferred",
+};

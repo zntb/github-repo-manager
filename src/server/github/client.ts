@@ -1,5 +1,6 @@
 import "server-only";
 import type { RemoteRepository, RepositoryLocator } from "../../lib/repository";
+import type { CommitSnapshot } from "../../lib/sync";
 
 const api = "https://api.github.com";
 const apiVersion = "2026-03-10";
@@ -14,7 +15,7 @@ export interface GitHubUser {
 }
 
 export type GitHubErrorCode = "auth" | "permission" | "unavailable" | "conflict" | "rate-limit" |
-  "timeout" | "offline" | "upstream" | "invalid-response";
+  "timeout" | "offline" | "upstream" | "invalid-response" | "empty";
 
 const errorMessages: Record<GitHubErrorCode, string> = {
   auth: "GitHub rejected this token. Check its expiration or replace it.",
@@ -26,6 +27,7 @@ const errorMessages: Record<GitHubErrorCode, string> = {
   offline: "GitHub could not be reached. Check the connection and try again.",
   upstream: "GitHub returned an error. Try again later.",
   "invalid-response": "GitHub returned an unexpected response.",
+  empty: "GitHub confirmed that the repository is empty.",
 };
 
 export class GitHubFailure extends Error {
@@ -105,6 +107,23 @@ function readRepository(data: unknown): RemoteRepository {
       ? row.default_branch : nonEmpty(row.default_branch, 1024),
     githubCreatedAt: created, githubUpdatedAt: githubDate(row.updated_at), githubPushedAt: githubDate(row.pushed_at),
   };
+}
+
+export function validSha(value: string) {
+  return /^[a-f\d]{40}$/i.test(value);
+}
+
+function readCommit(value: unknown, repository: RemoteRepository): CommitSnapshot {
+  const row = object(value);
+  const sha = nonEmpty(row.sha, 40);
+  const link = nonEmpty(row.html_url, 500);
+  if (!validSha(sha) || link.toLowerCase() !== `https://github.com/${repository.fullName}/commit/${sha}`.toLowerCase()) {
+    throw new GitHubFailure("invalid-response");
+  }
+  const commit = object(row.commit);
+  const message = optionalText(commit.message, 65_536) ?? "";
+  const timestamp = commit.committer === null || commit.committer === undefined ? null : githubDate(object(commit.committer).date);
+  return { sha: sha.toLowerCase(), subject: message.split(/\r?\n/, 1)[0].trim().slice(0, 250), date: timestamp, url: link };
 }
 
 function readUser(data: unknown): GitHubUser {
@@ -212,6 +231,21 @@ export class GitHubClient {
     return readRepository(result.data);
   }
 
+  async latestCommit(token: string, repository: RemoteRepository): Promise<CommitSnapshot | null> {
+    if (!validOwner(repository.owner) || !validRepository(repository.name)) throw new GitHubFailure("invalid-response");
+    const url = new URL(`/repos/${repository.owner}/${repository.name}/commits`, api);
+    if (repository.defaultBranch) url.searchParams.set("sha", repository.defaultBranch);
+    url.searchParams.set("per_page", "1");
+    try {
+      const { data } = await this.get(token, url, (target) => target.href === url.href);
+      if (!Array.isArray(data) || data.length > 1) throw new GitHubFailure("invalid-response");
+      return data.length ? readCommit(data[0], repository) : null;
+    } catch (error) {
+      if (error instanceof GitHubFailure && error.code === "empty") return null;
+      throw error;
+    }
+  }
+
   private allowed(url: URL, allowed: Allowed) {
     return url.origin === api && !url.username && !url.password && !url.hash && allowed(url);
   }
@@ -243,7 +277,13 @@ export class GitHubClient {
           continue;
         }
         if (!response.ok) {
-          await response.body?.cancel();
+          if (response.status === 409) {
+            const body = await responseJson(response).catch(() => undefined);
+            if (body && typeof body === "object" && "message" in body &&
+              typeof body.message === "string" && /^git repository is empty\.?$/i.test(body.message.trim())) {
+              throw new GitHubFailure("empty", 409);
+            }
+          } else await response.body?.cancel();
           throw failure(response);
         }
         return { data: await responseJson(response), headers: response.headers };
