@@ -28,10 +28,13 @@ export default function ConnectionsPage() {
   async function connect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
+    const fields = Object.fromEntries(new FormData(form));
+    const token = form.elements.namedItem("token");
+    if (token instanceof HTMLInputElement) token.value = "";
     setPending(true);
     setMessage("");
     try {
-      setConnections(await localApi<Connection[]>("/api/credentials", Object.fromEntries(new FormData(form))));
+      setConnections(await localApi<Connection[]>("/api/credentials", fields));
       form.reset();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "The credential could not be saved.");
@@ -71,7 +74,7 @@ export default function ConnectionsPage() {
                     void manage({ action: "disconnect", credentialId: connection.id });
                   }
                 }}>Disconnect locally</button>
-                {replacing === connection.id && <PostForm className="inline-actions" onSubmit={(event) => {
+                {replacing === connection.id && <PostForm className="inline-actions" autoComplete="off" onSubmit={(event) => {
                   event.preventDefault();
                   const form = event.currentTarget;
                   const token = new FormData(form).get("token");
@@ -91,7 +94,7 @@ export default function ConnectionsPage() {
         <h2 id="add-credential">Add a credential</h2>
         <p>Unlock the <Link href="/vault">vault</Link> before you connect. Create a fine-grained personal access token with Metadata read and Contents read.</p>
         <p>Select the repositories the token needs. Organizations may require approval before a token can read private repositories. Add separate tokens for other resource owners or repository selections.</p>
-        <PostForm className="form-stack" onSubmit={connect}>
+        <PostForm className="form-stack" autoComplete="off" onSubmit={connect}>
           <label htmlFor="credential-label">Credential label</label>
           <input id="credential-label" name="label" required maxLength={100} />
           <label htmlFor="owner-kind">Scope type</label>

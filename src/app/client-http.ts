@@ -1,9 +1,20 @@
 export async function localApi<T>(path: string, value?: unknown): Promise<T> {
-  const response = await fetch(path, value === undefined ? { cache: "no-store" } : {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(value),
+  const origin = globalThis.location.origin;
+  const url = new URL(path, origin);
+  if (url.origin !== origin || !url.pathname.startsWith("/api/")) {
+    throw new Error("The request must use the local API.");
+  }
+  const response = await fetch(url, {
+    mode: "same-origin",
+    credentials: "same-origin",
+    redirect: "error",
+    referrerPolicy: "no-referrer",
     cache: "no-store",
+    ...(value === undefined ? {} : {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(value),
+    }),
   });
   if (!response.ok) {
     const data: { error?: string } = await response.json().catch(() => ({}));

@@ -29,6 +29,7 @@ test("connects two logins and different resource owners without returning tokens
 
   await connect("Work", "organization", "workspace", "github_pat_fixture_bad");
   await expect(page.getByRole("main").getByRole("alert")).toContainText("GitHub rejected this token.");
+  await expect(page.getByLabel("Fine-grained GitHub token")).toHaveValue("");
   for (const [label, scope, owner, token] of [
     ["Alpha personal", "personal", "alpha", "github_pat_fixture_alpha"],
     ["Alpha work", "organization", "workspace", "github_pat_fixture_org"],

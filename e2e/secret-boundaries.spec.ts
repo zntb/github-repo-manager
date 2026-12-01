@@ -53,6 +53,10 @@ test("rotates the vault, refuses cross-origin access, and leaves no secret plain
   expect(response).not.toContain(token);
   await githubState(app.path, {});
 
+  const connections = await page.request.get(`${app.origin}/connections`);
+  expect(connections.headers()["content-security-policy"]).toContain("connect-src 'self'");
+  expect(connections.headers()["cache-control"]).toContain("no-store");
+
   await page.goto(`${app.origin}/repositories/fixture?section=setup`);
   const html = await (await page.request.get(`${app.origin}/repositories/fixture?section=setup`)).text();
   const creds = await (await page.request.get(`${app.origin}/api/credentials`)).text();
@@ -61,11 +65,15 @@ test("rotates the vault, refuses cross-origin access, and leaves no secret plain
   await page.getByRole("button", { name: "Reveal actual value" }).click();
   expect((await request).headers()["cache-control"]).toContain("no-store");
   await expect(page.getByText(secret, { exact: true })).toBeVisible();
-  const browserStorage = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
+  const browserStorage = await page.evaluate(async () => JSON.stringify([
+    localStorage, sessionStorage, await indexedDB.databases(), await caches.keys(), document.cookie,
+  ]));
+  const cookies = JSON.stringify(await page.context().cookies());
   for (const value of [token, secret, next, fixturePassphrase]) {
     expect(html).not.toContain(value);
     expect(creds).not.toContain(value);
     expect(browserStorage).not.toContain(value);
+    expect(cookies).not.toContain(value);
     expect(app.logs()).not.toContain(value);
     for (const suffix of ["", "-wal"]) expect((await readFile(app.path + suffix)).includes(value)).toBe(false);
   }

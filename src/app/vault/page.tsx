@@ -42,6 +42,7 @@ export default function VaultPage() {
     if (!status || pending) return;
     const form = event.currentTarget;
     const data = new FormData(form);
+    form.reset();
     const { exists, unlocked } = status;
     setPending(true);
     setMessage("");
@@ -51,7 +52,6 @@ export default function VaultPage() {
         action: unlocked ? "lock" : exists ? "unlock" : "create",
         passphrase: data.get("passphrase"),
       });
-      form.reset();
       setStatus(next);
       if (unlocked) announceLock();
     } catch (error) {
@@ -65,13 +65,13 @@ export default function VaultPage() {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
+    form.reset();
     setMessage("");
     setChanged(false);
     if (data.get("nextPassphrase") !== data.get("confirmation")) {
       setMessage("The new passphrases do not match.");
       return;
     }
-    form.reset();
     setPending(true);
     try {
       const next = await localApi<VaultStatus>("/api/vault", {
@@ -93,13 +93,13 @@ export default function VaultPage() {
           {!status ? "Checking vault" : status.unlocked ? "Vault unlocked" : status.exists ? "Vault locked" : "Set up your vault"}
         </h2>
         {status && (
-          <PostForm onSubmit={submit} className="form-stack">
+          <PostForm onSubmit={submit} className="form-stack" autoComplete="off">
             {!status.unlocked && (
               <>
                 <p>{status.exists ? "Unlock the vault to connect to GitHub or access saved secrets." :
                   "Choose a passphrase of at least 12 characters. You’ll need it to access GitHub credentials and saved secrets."}</p>
                 <label htmlFor="passphrase">Passphrase</label>
-                <input id="passphrase" name="passphrase" type="password" autoComplete={status.exists ? "current-password" : "new-password"}
+                <input id="passphrase" name="passphrase" type="password" autoComplete="off"
                   required minLength={status.exists ? undefined : 12} maxLength={1024} />
               </>
             )}
@@ -113,10 +113,10 @@ export default function VaultPage() {
       </section>
       {status?.unlocked && <section className="panel" aria-labelledby="change-passphrase">
         <h2 id="change-passphrase">Change passphrase</h2>
-        <PostForm className="form-stack" onSubmit={rotate}>
-          <label>Current passphrase <input type="password" name="passphrase" autoComplete="current-password" maxLength={1024} required /></label>
-          <label>New passphrase <input type="password" name="nextPassphrase" autoComplete="new-password" minLength={12} maxLength={1024} required /></label>
-          <label>Confirm new passphrase <input type="password" name="confirmation" autoComplete="new-password" minLength={12} maxLength={1024} required /></label>
+        <PostForm className="form-stack" autoComplete="off" onSubmit={rotate}>
+          <label>Current passphrase <input type="password" name="passphrase" autoComplete="off" maxLength={1024} required /></label>
+          <label>New passphrase <input type="password" name="nextPassphrase" autoComplete="off" minLength={12} maxLength={1024} required /></label>
+          <label>Confirm new passphrase <input type="password" name="confirmation" autoComplete="off" minLength={12} maxLength={1024} required /></label>
           <button disabled={pending}>Save new passphrase</button>
         </PostForm>
       </section>}

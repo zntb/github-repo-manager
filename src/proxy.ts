@@ -3,8 +3,14 @@ import { guardHost } from "./server/http";
 
 export function proxy(request: NextRequest) {
   try {
-    guardHost(request);
-    return NextResponse.next();
+    const origin = guardHost(request);
+    const connect = process.env.NODE_ENV === "development" ? ` 'self' ${origin.replace(/^http:/, "ws:")}` : " 'self'";
+    const response = NextResponse.next();
+    response.headers.set("Content-Security-Policy", `connect-src${connect}; form-action 'self'; base-uri 'none'; object-src 'none'`);
+    if (request.nextUrl.pathname === "/vault" || request.nextUrl.pathname === "/connections") {
+      response.headers.set("Cache-Control", "no-store");
+    }
+    return response;
   } catch {
     return new NextResponse("Open Repository Manager from its local address.", {
       status: 403,

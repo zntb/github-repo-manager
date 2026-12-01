@@ -67,6 +67,10 @@ Startup applies the checked-in migrations and uses foreign keys, WAL, and a busy
 
 ## Vault recovery
 
+The browser sends typed tokens and passphrases to the local server over loopback. The app clears submitted secret fields, requests that the browser skip autofill, and keeps plaintext out of browser storage. The browser holds an opaque session cookie. Browser password managers and extensions may ignore autofill settings or record what you type, so disable those features for the loopback origin if you need that protection.
+
+The vault passphrase stays on-device. The local server stores GitHub tokens as encrypted SQLite records and sends them only to `https://api.github.com` over HTTPS in the authorization header. GitHub sign-in passkeys are outside this app’s credential flow.
+
 The vault wraps a random data key with a passphrase-derived scrypt key. The data key encrypts GitHub tokens and actual environment values. Changing the passphrase replaces the key wrap and closes other unlock sessions while preserving encrypted records.
 
 Keep the passphrase somewhere you can recover it. A forgotten passphrase leaves its vault and backups encrypted. A backup requires the passphrase in use when that backup was created. GitHub tokens can be replaced through GitHub if you rebuild access to the repositories.

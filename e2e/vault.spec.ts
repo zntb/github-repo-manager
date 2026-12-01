@@ -13,6 +13,8 @@ test("the vault initializes, locks, rejects a wrong passphrase and relocks on re
   await page.getByLabel("Passphrase", { exact: true }).fill("wrong fixture words");
   await page.getByRole("button", { name: "Unlock vault" }).click();
   await expect(page.getByRole("main").getByRole("alert")).toHaveText("Could not unlock with that passphrase.");
+  await expect(page.getByLabel("Passphrase", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("Passphrase", { exact: true })).toHaveAttribute("autocomplete", "off");
   await page.getByLabel("Passphrase", { exact: true }).fill(passphrase);
   await page.getByRole("button", { name: "Unlock vault" }).click();
   await expect(page.getByRole("heading", { name: "Vault unlocked" })).toBeVisible();
