@@ -1,0 +1,62 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { and, desc, eq } from "drizzle-orm";
+import type { Note } from "../lib/notes";
+import { database, type AppDatabase } from "./db";
+import { notes, repositories } from "./db/schema";
+import { RequestError } from "./http";
+
+type ReadDB = Pick<AppDatabase, "select">;
+type WriteDB = Pick<AppDatabase, "update">;
+
+export function requireRepository(db: ReadDB, id: string) {
+  const record = db.select().from(repositories).where(eq(repositories.id, id)).get();
+  if (!record) throw new RequestError(404, "This repository is no longer in the catalogue.");
+  return record;
+}
+
+export function markEdited(db: WriteDB, id: string, time: string) {
+  db.update(repositories).set({ localEditedAt: time }).where(eq(repositories.id, id)).run();
+}
+
+export function repositoryNotes(id: string, db = database()): Note[] {
+  return db.select({ id: notes.id, title: notes.title, body: notes.body,
+    createdAt: notes.createdAt, updatedAt: notes.updatedAt })
+    .from(notes).where(eq(notes.repositoryId, id)).orderBy(desc(notes.updatedAt), notes.id).all();
+}
+
+export function repositoryLocalAction(db: AppDatabase, fields: Record<string, unknown>, now = new Date().toISOString()) {
+  const { action, repositoryId, noteId } = fields;
+  if (typeof repositoryId !== "string" || !repositoryId) throw new RequestError(400, "Select a repository.");
+  return db.transaction((tx) => {
+    const repository = requireRepository(tx, repositoryId);
+    if (action === "remove") {
+      if (fields.confirm !== repository.fullName) throw new RequestError(400, "Confirm the permanent local removal first.");
+      tx.delete(repositories).where(eq(repositories.id, repositoryId)).run();
+      return { removed: true };
+    }
+
+    if (action !== "saveNote" && action !== "deleteNote") throw new RequestError(400, "Choose a note or repository action.");
+    if (noteId !== undefined && (typeof noteId !== "string" || !noteId)) {
+      throw new RequestError(400, "Select a valid note.");
+    }
+    const existing = noteId ? and(eq(notes.id, noteId), eq(notes.repositoryId, repositoryId)) : undefined;
+    if (action === "deleteNote") {
+      if (!existing || tx.delete(notes).where(existing).run().changes !== 1) throw new RequestError(404, "This note no longer exists.");
+    } else {
+      const { title, body } = fields;
+      if (typeof title !== "string" || !title.trim() || title.trim().length > 160 ||
+        typeof body !== "string" || body.length > 65_536) {
+        throw new RequestError(400, "Enter a title of 1–160 characters and a note body of up to 65,536 characters.");
+      }
+      const values = { title: title.trim(), body, updatedAt: now };
+      if (existing) {
+        if (tx.update(notes).set(values).where(existing).run().changes !== 1) throw new RequestError(404, "This note no longer exists.");
+      } else {
+        tx.insert(notes).values({ ...values, id: randomUUID(), repositoryId, createdAt: now }).run();
+      }
+    }
+    markEdited(tx, repositoryId, now);
+    return { saved: true };
+  });
+}

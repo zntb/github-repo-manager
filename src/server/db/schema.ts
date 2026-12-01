@@ -77,3 +77,12 @@ export const repositoryCredentials = sqliteTable("repository_credential", {
   index("repository_credential_reverse").on(table.credentialId),
   uniqueIndex("one_preferred_credential").on(table.repositoryId).where(sql`${table.preferred} = 1`),
 ]);
+
+export const notes = sqliteTable("repository_note", {
+  id: text().primaryKey().notNull(),
+  repositoryId: text("repository_id").notNull().references(() => repositories.id, { onDelete: "cascade" }),
+  title: text().notNull(),
+  body: text().notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [index("note_repository").on(table.repositoryId)]);

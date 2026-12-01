@@ -53,6 +53,14 @@ a { color: var(--accent); }
 .facts div { border-top: 1px solid var(--rule); padding-top: .75rem; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: .25rem 0 0; }
+.section-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .75rem; }
+.secondary-button { color: var(--accent); background: var(--surface); }
+.note { border-top: 1px solid var(--rule); padding: 1rem 0; }
+.note h3 { margin: 0; }
+.note-form { margin: 1rem 0; }
+.note-form input, .note-form textarea { width: min(100%, 42rem); }
+.plain-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 75ch; }
+.note-date { color: var(--muted); font-size: .9rem; }
 .form-stack { display: grid; justify-items: start; gap: .65rem; }
 .form-stack p { margin: 0 0 .4rem; max-width: 60ch; color: var(--muted); }
 input, button, select, textarea { font: inherit; }

@@ -30,7 +30,7 @@ export async function readObject(request: Request): Promise<Record<string, unkno
   try {
     for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
       bytes += chunk.value.byteLength;
-      if (bytes > 256 * 1024) {
+      if (bytes > 512 * 1024) {
         await reader.cancel();
         throw new RequestError(413, "The request is too large.");
       }

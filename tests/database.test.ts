@@ -8,6 +8,7 @@ import { accounts, repositoryCredentials } from "../src/server/db/schema";
 test("migrations are repeatable and the file uses WAL and enforced relations", () => {
   const directory = mkdtempSync(join(tmpdir(), "repo-manager-vitest-"));
   const path = join(directory, "fixture.sqlite3");
+  let migrationCount: unknown;
   try {
     {
       const { client, orm } = openDatabase(path);
@@ -15,6 +16,8 @@ test("migrations are repeatable and the file uses WAL and enforced relations", (
         expect(client.pragma("journal_mode", { simple: true })).toBe("wal");
         expect(client.pragma("foreign_keys", { simple: true })).toBe(1);
         expect(client.pragma("busy_timeout", { simple: true })).toBe(5000);
+        migrationCount = client.prepare("SELECT COUNT(*) FROM __drizzle_migrations").pluck().get();
+        expect(migrationCount).toBeGreaterThan(0);
         orm.insert(accounts).values({ id: "local", nodeId: "stable", login: "fixture" }).run();
         expect(() => orm.insert(accounts).values({ id: "second", nodeId: "stable", login: "fixture" }).run())
           .toThrow(/unique constraint/i);
@@ -29,7 +32,7 @@ test("migrations are repeatable and the file uses WAL and enforced relations", (
     const { client, orm } = openDatabase(path);
     try {
       expect(orm.select({ login: accounts.login }).from(accounts).all()).toEqual([{ login: "fixture" }]);
-      expect(client.prepare("SELECT COUNT(*) FROM __drizzle_migrations").pluck().get()).toBe(1);
+      expect(client.prepare("SELECT COUNT(*) FROM __drizzle_migrations").pluck().get()).toBe(migrationCount);
     } finally {
       client.close();
     }

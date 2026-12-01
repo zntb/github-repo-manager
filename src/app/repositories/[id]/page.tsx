@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { loadCatalogue } from "@/server/catalogue";
+import { repositoryNotes } from "@/server/repository-local";
+import { RemoveRepository, RepositoryNotes } from "./notes";
 
 function LocalDate({ value, fallback = "Unavailable" }: { value?: string | null; fallback?: string }) {
   if (!value) return fallback;
@@ -9,18 +11,24 @@ function LocalDate({ value, fallback = "Unavailable" }: { value?: string | null;
   return <time dateTime={value}>{new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date)}</time>;
 }
 
-export default async function RepositoryPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function RepositoryPage({ params, searchParams }: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ section?: string }>;
+}) {
   await connection();
   const { id } = await params;
   const [repository] = loadCatalogue(id);
   if (!repository) notFound();
+  const section = (await searchParams).section === "notes" ? "notes" : "overview";
 
   return (
     <>
       <div className="page-heading"><h1>{repository.fullName}</h1><a href={repository.webUrl} rel="noreferrer">Open on GitHub</a></div>
       <nav className="detail-nav" aria-label="Repository sections">
-        <Link href={`/repositories/${id}`} aria-current="page">Overview</Link>
+        <Link href={`/repositories/${id}`} aria-current={section === "overview" ? "page" : undefined}>Overview</Link>
+        <Link href={`/repositories/${id}?section=notes`} aria-current={section === "notes" ? "page" : undefined}>Notes</Link>
       </nav>
+      {section === "notes" ? <RepositoryNotes repositoryId={id} notes={repositoryNotes(id)} /> : <>
       <section className="panel" aria-labelledby="overview-heading">
         <h2 id="overview-heading">Overview</h2>
         {repository.description && <p>{repository.description}</p>}
@@ -37,6 +45,8 @@ export default async function RepositoryPage({ params }: { params: Promise<{ id:
           <div><dt>Last complete sync</dt><dd>Never synced</dd></div>
         </dl>
       </section>
+      <RemoveRepository repositoryId={id} fullName={repository.fullName} />
+      </>}
     </>
   );
 }
