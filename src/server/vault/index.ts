@@ -47,7 +47,7 @@ export function requireVault(request: NextRequest) {
   return session;
 }
 
-export function encryptedSecret(key: Buffer, binding: string, value: string, id = randomUUID()) {
+export function encryptedSecret(key: Buffer, binding: string, value: string, id: string = randomUUID()) {
   const plaintext = Buffer.from(value, "utf8");
   try {
     return { id, binding, version: 1, ...seal(key, binding, plaintext) };

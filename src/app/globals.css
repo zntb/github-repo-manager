@@ -61,6 +61,8 @@ a { color: var(--accent); }
 .note-form input, .note-form textarea { width: min(100%, 42rem); }
 .plain-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 75ch; }
 .note-date { color: var(--muted); font-size: .9rem; }
+.note h4 { margin: 0; }
+.secret-value { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .form-stack { display: grid; justify-items: start; gap: .65rem; }
 .form-stack p { margin: 0 0 .4rem; max-width: 60ch; color: var(--muted); }
 input, button, select, textarea { font: inherit; }

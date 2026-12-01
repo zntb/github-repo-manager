@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { loadCatalogue } from "@/server/catalogue";
 import { repositoryNotes } from "@/server/repository-local";
+import { repositorySetup } from "@/server/setup";
 import { RemoveRepository, RepositoryNotes } from "./notes";
+import { RepositorySetup } from "./setup";
 
 function LocalDate({ value, fallback = "Unavailable" }: { value?: string | null; fallback?: string }) {
   if (!value) return fallback;
@@ -19,7 +21,8 @@ export default async function RepositoryPage({ params, searchParams }: {
   const { id } = await params;
   const [repository] = loadCatalogue(id);
   if (!repository) notFound();
-  const section = (await searchParams).section === "notes" ? "notes" : "overview";
+  const requested = (await searchParams).section;
+  const section = requested === "notes" || requested === "setup" ? requested : "overview";
 
   return (
     <>
@@ -27,8 +30,10 @@ export default async function RepositoryPage({ params, searchParams }: {
       <nav className="detail-nav" aria-label="Repository sections">
         <Link href={`/repositories/${id}`} aria-current={section === "overview" ? "page" : undefined}>Overview</Link>
         <Link href={`/repositories/${id}?section=notes`} aria-current={section === "notes" ? "page" : undefined}>Notes</Link>
+        <Link href={`/repositories/${id}?section=setup`} aria-current={section === "setup" ? "page" : undefined}>Setup &amp; Environment</Link>
       </nav>
-      {section === "notes" ? <RepositoryNotes repositoryId={id} notes={repositoryNotes(id)} /> : <>
+      {section === "notes" ? <RepositoryNotes repositoryId={id} notes={repositoryNotes(id)} /> :
+      section === "setup" ? <RepositorySetup repositoryId={id} profiles={repositorySetup(id)} /> : <>
       <section className="panel" aria-labelledby="overview-heading">
         <h2 id="overview-heading">Overview</h2>
         {repository.description && <p>{repository.description}</p>}

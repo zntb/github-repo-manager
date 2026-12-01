@@ -11,3 +11,5 @@ export async function localApi<T>(path: string, value?: unknown): Promise<T> {
   }
   return response.json() as Promise<T>;
 }
+export const vaultChannelName = "repository-manager-vault";
+

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { localApi } from "../client-http";
+import { localApi, vaultChannelName } from "../client-http";
 
 interface VaultStatus {
   exists: boolean;
@@ -44,6 +44,11 @@ export default function VaultPage() {
       });
       form.reset();
       setStatus(next);
+      if (unlocked) {
+        const channel = new BroadcastChannel(vaultChannelName);
+        channel.postMessage("locked");
+        channel.close();
+      }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "The vault operation failed.");
     } finally {

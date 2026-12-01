@@ -86,3 +86,28 @@ export const notes = sqliteTable("repository_note", {
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 }, (table) => [index("note_repository").on(table.repositoryId)]);
+
+export const profiles = sqliteTable("environment_profile", {
+  id: text().primaryKey().notNull(),
+  repositoryId: text("repository_id").notNull().references(() => repositories.id, { onDelete: "cascade" }),
+  label: text().notNull(),
+}, (table) => [uniqueIndex("unique_profile_label").on(table.repositoryId, table.label)]);
+
+export const setupItems = sqliteTable("setup_item", {
+  id: text().primaryKey().notNull(),
+  profileId: text("profile_id").notNull().references(() => profiles.id, { onDelete: "cascade" }),
+  kind: text({ enum: ["install", "develop", "runtime"] }).notNull(),
+  label: text().notNull(),
+  value: text().notNull(),
+}, (table) => [
+  index("setup_items_by_profile").on(table.profileId),
+  check("setup_item_kind", sql`${table.kind} in ('install', 'develop', 'runtime')`),
+]);
+
+export const variables = sqliteTable("environment_variable", {
+  id: text().primaryKey().notNull(),
+  profileId: text("profile_id").notNull().references(() => profiles.id, { onDelete: "cascade" }),
+  name: text().notNull(),
+  example: text().notNull(),
+  secretId: text("secret_id").unique().references(() => secrets.id),
+}, (table) => [uniqueIndex("unique_environment_name").on(table.profileId, table.name)]);
