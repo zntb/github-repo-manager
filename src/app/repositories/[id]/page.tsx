@@ -2,10 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { loadCatalogue } from "@/server/catalogue";
+import { linkedCredentials } from "@/server/github/credentials";
 import { repositoryNotes } from "@/server/repository-local";
 import { repositorySetup } from "@/server/setup";
 import { stackRecords } from "@/server/stack";
 import { RemoveRepository, RepositoryNotes } from "./notes";
+import { RepositoryCredentials } from "./credentials";
 import { RepositorySetup } from "./setup";
 import { RepositoryStack } from "./stack";
 
@@ -55,6 +57,7 @@ export default async function RepositoryPage({ params, searchParams }: {
           <div><dt>Last complete sync</dt><dd>Never synced</dd></div>
         </dl>
       </section>
+      <RepositoryCredentials repositoryId={id} links={linkedCredentials(id)} />
       <RemoveRepository repositoryId={id} fullName={repository.fullName} />
       </>}
     </>

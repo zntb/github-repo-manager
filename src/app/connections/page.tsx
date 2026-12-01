@@ -18,6 +18,7 @@ export default function ConnectionsPage() {
   const [connections, setConnections] = useState<Connection[]>();
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
+  const [replacing, setReplacing] = useState<string>();
 
   useEffect(() => {
     localApi<Connection[]>("/api/credentials").then(setConnections)
@@ -39,11 +40,23 @@ export default function ConnectionsPage() {
     }
   }
 
+  async function manage(fields: Record<string, unknown>) {
+    setPending(true);
+    setMessage("");
+    try {
+      setConnections(await localApi<Connection[]>("/api/credentials", fields));
+      setReplacing(undefined);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "The credential could not be changed.");
+    } finally { setPending(false); }
+  }
+
   return (
     <>
       <h1>GitHub connections</h1>
       <section className="panel" aria-labelledby="saved-credentials">
         <h2 id="saved-credentials">Saved credentials</h2>
+        {message && <p role="alert">{message}</p>}
         {!connections ? <p role="status">Loading credentials…</p> : connections.length === 0 ? <p>No credentials saved.</p> : (
           <ul className="record-list">
             {connections.map((connection) => (
@@ -51,6 +64,24 @@ export default function ConnectionsPage() {
                 <strong>{connection.label}</strong>
                 <span>{connection.login} · {connection.resourceOwner} ({connection.ownerKind})</span>
                 <span>{connection.validation === "empty" ? "No repositories returned during validation" : "Discovery access observed"}</span>
+                <button type="button" className="secondary-button" disabled={pending}
+                  onClick={() => setReplacing(connection.id)}>Replace token</button>
+                <button type="button" className="secondary-button" disabled={pending} onClick={() => {
+                  if (window.confirm(`Disconnect ${connection.label} locally? Existing catalogue entries are kept.`)) {
+                    void manage({ action: "disconnect", credentialId: connection.id });
+                  }
+                }}>Disconnect locally</button>
+                {replacing === connection.id && <PostForm className="inline-actions" onSubmit={(event) => {
+                  event.preventDefault();
+                  const form = event.currentTarget;
+                  const token = new FormData(form).get("token");
+                  form.reset();
+                  void manage({ action: "replace", credentialId: connection.id, token });
+                }}>
+                  <label>Replacement token <input name="token" type="password" autoComplete="off" maxLength={500} required /></label>
+                  <button disabled={pending}>Save replacement</button>
+                  <button type="button" className="secondary-button" disabled={pending} onClick={() => setReplacing(undefined)}>Cancel</button>
+                </PostForm>}
               </li>
             ))}
           </ul>
@@ -72,7 +103,6 @@ export default function ConnectionsPage() {
           <input id="resource-owner" name="resourceOwner" required maxLength={100} />
           <label htmlFor="github-token">Fine-grained GitHub token</label>
           <input id="github-token" name="token" autoComplete="off" type="password" required maxLength={500} />
-          {message && <p role="alert">{message}</p>}
           <button type="submit" disabled={pending}>{pending ? "Checking credential…" : "Connect credential"}</button>
         </PostForm>
       </section>

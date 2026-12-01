@@ -1,19 +1,14 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { eq, inArray } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import type { NextRequest } from "next/server";
 import type { DiscoveryEntry, RemoteRepository, RepositoryLocator } from "../../lib/repository";
 import { database, type AppDatabase } from "../db";
-import { credentials, repositories, repositoryCredentials } from "../db/schema";
+import { repositories, repositoryCredentials } from "../db/schema";
 import { RequestError } from "../http";
 import { readSecret, requireVault } from "../vault";
 import { GitHubFailure, github, repositoryLocator } from "./client";
-
-export function getCredential(id: string, db: Pick<AppDatabase, "select"> = database()) {
-  const saved = db.select().from(credentials).where(eq(credentials.id, id)).get();
-  if (!saved) throw new RequestError(404, "This credential is no longer available.");
-  return saved;
-}
+import { getCredential } from "./credentials";
 
 function importCandidates(value: unknown): Array<RepositoryLocator & { nodeId: string }> {
   if (!Array.isArray(value) || value.length === 0 || value.length > 100) {

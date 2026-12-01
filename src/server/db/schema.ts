@@ -130,3 +130,16 @@ export const overrides = sqliteTable("stack_override", {
   additions: text({ mode: "json" }).$type<StackTag[]>().notNull(),
   suppressions: text({ mode: "json" }).$type<StackTag[]>().notNull(),
 });
+
+export const validators = sqliteTable("github_validator", {
+  repositoryId: text("repository_id").notNull().references(() => repositories.id, { onDelete: "cascade" }),
+  credentialId: text("credential_id").notNull().references(() => credentials.id, { onDelete: "cascade" }),
+  credentialRevision: integer("credential_revision").notNull(),
+  endpoint: text().notNull(),
+  representation: text().notNull(),
+  etag: text().notNull(),
+  snapshot: text({ mode: "json" }).$type<unknown>().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.credentialId, table.credentialRevision, table.endpoint, table.representation, table.repositoryId] }),
+  index("validator_repository").on(table.repositoryId),
+]);

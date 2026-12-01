@@ -1,5 +1,6 @@
 const users = {
   github_pat_fixture_alpha: { node_id: "fixture-alpha", login: "alpha", name: "Alpha" },
+  github_pat_fixture_alpha_replacement: { node_id: "fixture-alpha", login: "alpha", name: "Alpha" },
   github_pat_fixture_org: { node_id: "fixture-alpha", login: "alpha", name: "Alpha" },
   github_pat_fixture_beta: { node_id: "fixture-beta", login: "beta", name: "Beta" },
 };
