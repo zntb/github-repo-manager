@@ -168,3 +168,9 @@ Use temporary SQLite instances, synthetic secrets, a controllable clock where ne
 | 2026-12-01 | 14 | `fba267f` | TypeScript, ESLint, 34 Vitest tests, 15 Chromium Playwright tests, production build, and diff checks passed. Verified rewrap, session invalidation and expiry, cross-origin rejection, sanitized responses and logs, and raw SQLite and WAL files. |
 | 2026-12-01 | 15 | `56c236c` | TypeScript, ESLint, 36 Vitest tests, 16 Chromium Playwright tests, production build, and diff checks passed. Restored committed WAL data, upgraded a legacy backup, and opened encrypted data with the original passphrase. |
 | 2026-12-01 | 16 | `c971c62` | Windows x64 Node 24.22.1 and npm 11.19.1 passed clean npm ci, SQLite load, TypeScript, ESLint, 37 Vitest tests, 17 Chromium Playwright tests, production build, diff checks, and standard production startup smoke. Linux remains unverified because WSL access was denied and Docker was unavailable. Live GitHub access remains unverified because no authorized PAT was supplied. |
+
+## Credential privacy follow-up
+
+The browser sends typed credentials only to the loopback API, refuses redirects, clears submitted secret fields, and requests that the browser skip autofill. The local vault passphrase stays on-device. The server sends a GitHub token only to GitHub’s API for authentication, as approved.
+
+Implementation commit `2aa600e`. TypeScript, ESLint, 38 Vitest tests, 17 Chromium Playwright tests, the production build, diff checks, and the startup smoke passed on Windows. The browser checks covered same-origin requests, credential field clearing, no-store responses, storage, and cookies.
