@@ -1,4 +1,5 @@
 import "server-only";
+import type { RemoteRepository, RepositoryLocator } from "../../lib/repository";
 
 const api = "https://api.github.com";
 const apiVersion = "2026-03-10";
@@ -57,6 +58,53 @@ export function optionalText(value: unknown, length: number): string | null {
   if (value === null || value === undefined) return null;
   if (typeof value !== "string" || value.length > length) throw new GitHubFailure("invalid-response");
   return value;
+}
+
+export function repositoryLocator(value: string): RepositoryLocator | undefined {
+  const raw = value.trim();
+  let path = raw;
+  if (raw.startsWith("https://")) {
+    try {
+      const url = new URL(raw);
+      if (url.origin !== "https://github.com" || url.username || url.password || url.search || url.hash ||
+        !/^https:\/\/github\.com\/[a-z\d._-]+\/[a-z\d._-]+\/?$/i.test(raw)) return undefined;
+      path = url.pathname.slice(1).replace(/\/$/, "");
+    } catch { return undefined; }
+  }
+  const parts = path.split("/");
+  if (parts.length !== 2 || !validOwner(parts[0]) || !validRepository(parts[1])) return undefined;
+  return { owner: parts[0], name: parts[1] };
+}
+
+export function githubDate(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(value) ||
+    !Number.isFinite(Date.parse(value))) throw new GitHubFailure("invalid-response");
+  return new Date(value).toISOString();
+}
+
+function readRepository(data: unknown): RemoteRepository {
+  const row = object(data);
+  const owner = nonEmpty(object(row.owner).login, 100);
+  const name = nonEmpty(row.name, 100);
+  const fullName = nonEmpty(row.full_name);
+  const webUrl = nonEmpty(row.html_url, 500);
+  const link = repositoryLocator(webUrl);
+  const created = githubDate(row.created_at);
+  if (!validOwner(owner) || !validRepository(name) || !created || !webUrl.startsWith("https://") || !link ||
+    `${owner}/${name}`.toLowerCase() !== fullName.toLowerCase() ||
+    `${link.owner}/${link.name}`.toLowerCase() !== fullName.toLowerCase() ||
+    typeof row.archived !== "boolean" || typeof row.fork !== "boolean" ||
+    (row.visibility !== "public" && row.visibility !== "private" && row.visibility !== "internal")) {
+    throw new GitHubFailure("invalid-response");
+  }
+  return {
+    nodeId: nonEmpty(row.node_id), owner, name, fullName, webUrl,
+    description: optionalText(row.description, 4096), visibility: row.visibility, archived: row.archived, fork: row.fork,
+    defaultBranch: typeof row.default_branch === "string" && row.default_branch.length <= 1024
+      ? row.default_branch : nonEmpty(row.default_branch, 1024),
+    githubCreatedAt: created, githubUpdatedAt: githubDate(row.updated_at), githubPushedAt: githubDate(row.pushed_at),
+  };
 }
 
 function readUser(data: unknown): GitHubUser {
@@ -124,7 +172,7 @@ export class GitHubClient {
 
   async checkDiscovery(token: string, kind: ResourceKind, owner: string) {
     const result = await this.list(token, kind, owner, 1, 1);
-    return { observed: (result.data as unknown[]).length };
+    return { observed: result.repositories.length };
   }
 
   async list(token: string, kind: ResourceKind, owner: string, page: number, perPage = 30) {
@@ -133,12 +181,39 @@ export class GitHubClient {
     const url = new URL(pathname, api);
     url.searchParams.set("per_page", String(perPage));
     url.searchParams.set("page", String(page));
-    const allowed = (target: URL) => target.pathname === pathname &&
-      [...target.searchParams.keys()].every((key) => key === "page" || key === "per_page");
+    const allowed = (target: URL) => (target.pathname === pathname ||
+      (kind === "organization" && /^\/organizations\/\d+\/repos$/.test(target.pathname))) &&
+      [...target.searchParams.keys()].every((key) => key === "page" || key === "per_page") &&
+      target.searchParams.get("per_page") === String(perPage);
     const result = await this.get(token, url, allowed);
     if (!Array.isArray(result.data) || result.data.length > perPage) throw new GitHubFailure("invalid-response");
-    for (const repository of result.data) nonEmpty(object(repository).node_id);
-    return { ...result, data: result.data as unknown[] };
+    let next: number | null = null;
+    for (const match of result.headers.get("link")?.matchAll(/<([^>]+)>\s*;\s*rel="([^"]+)"/g) ?? []) {
+      if (match[2] !== "next") continue;
+      let linked: URL;
+      try { linked = new URL(match[1], url); } catch { throw new GitHubFailure("invalid-response"); }
+      const linkedPage = Number(linked.searchParams.get("page"));
+      if (!this.allowed(linked, allowed) || !Number.isSafeInteger(linkedPage) || linkedPage <= page || next !== null) {
+        throw new GitHubFailure("invalid-response");
+      }
+      next = linkedPage;
+    }
+    return { repositories: result.data.map(readRepository), next };
+  }
+
+  async repository(token: string, locator: RepositoryLocator) {
+    const { owner, name } = locator;
+    if (!validOwner(owner) || !validRepository(name)) throw new GitHubFailure("invalid-response");
+    const path = `/repos/${owner}/${name}`;
+    const permitted = (target: URL) => !target.search && (target.pathname === path ||
+      /^\/repositories\/\d+$/.test(target.pathname) ||
+      /^\/repos\/[a-z\d-]+\/[a-z\d._-]+$/i.test(target.pathname));
+    const result = await this.get(token, new URL(path, api), permitted);
+    return readRepository(result.data);
+  }
+
+  private allowed(url: URL, allowed: Allowed) {
+    return url.origin === api && !url.username && !url.password && !url.hash && allowed(url);
   }
 
   private async get(token: string, original: URL, allowed: Allowed) {
@@ -146,7 +221,7 @@ export class GitHubClient {
     let url = original;
     try {
       for (let followed = 0; followed <= 3; followed++) {
-        if (url.origin !== api || url.username || url.password || url.hash || !allowed(url)) {
+        if (!this.allowed(url, allowed)) {
           throw new GitHubFailure("invalid-response");
         }
         const response = await this.request(url, {

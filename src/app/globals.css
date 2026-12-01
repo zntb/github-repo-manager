@@ -33,6 +33,8 @@ a { color: var(--accent); }
 .record-list { list-style: none; padding: 0; margin: 0; }
 .record-list li { padding: .8rem 0; border-top: 1px solid var(--rule); display: flex; flex-wrap: wrap; align-items: baseline; gap: .45rem 1rem; }
 .record-list span { color: var(--muted); }
+.inline-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.inline-actions + .inline-actions { margin-top: .75rem; }
 .form-stack { display: grid; justify-items: start; gap: .65rem; }
 .form-stack p { margin: 0 0 .4rem; max-width: 60ch; color: var(--muted); }
 input, button, select, textarea { font: inherit; }

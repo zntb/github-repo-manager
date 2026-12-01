@@ -1,0 +1,104 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { eq, inArray } from "drizzle-orm";
+import type { NextRequest } from "next/server";
+import type { DiscoveryEntry, RemoteRepository, RepositoryLocator } from "../../lib/repository";
+import { database, type AppDatabase } from "../db";
+import { credentials, repositories, repositoryCredentials } from "../db/schema";
+import { RequestError } from "../http";
+import { readSecret, requireVault } from "../vault";
+import { GitHubFailure, github, repositoryLocator } from "./client";
+
+export function getCredential(id: string, db: Pick<AppDatabase, "select"> = database()) {
+  const saved = db.select().from(credentials).where(eq(credentials.id, id)).get();
+  if (!saved) throw new RequestError(404, "This credential is no longer available.");
+  return saved;
+}
+
+function importCandidates(value: unknown): Array<RepositoryLocator & { nodeId: string }> {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 100) {
+    throw new RequestError(400, "Select between 1 and 100 repositories to import.");
+  }
+  const entries = new Map<string, RepositoryLocator & { nodeId: string }>();
+  for (const entry of value) {
+    const locator = typeof entry?.fullName === "string" ? repositoryLocator(entry.fullName) : undefined;
+    if (!locator || typeof entry.nodeId !== "string" || !entry.nodeId || entry.nodeId.length > 256) {
+      throw new RequestError(400, "The repository selection is invalid. Refresh discovery.");
+    }
+    entries.set(entry.nodeId, { ...locator, nodeId: entry.nodeId });
+  }
+  return [...entries.values()];
+}
+
+function withImported(remote: RemoteRepository[]): DiscoveryEntry[] {
+  if (!remote.length) return [];
+  const existing = new Set(database().select({ nodeId: repositories.nodeId }).from(repositories)
+    .where(inArray(repositories.nodeId, remote.map(({ nodeId }) => nodeId))).all().map(row => row.nodeId));
+  return remote.map(entry => ({ ...entry, imported: existing.has(entry.nodeId) }));
+}
+
+export function persistImport(db: AppDatabase, credentialId: string, revision: number, entry: RemoteRepository) {
+  return db.transaction((tx) => {
+    if (getCredential(credentialId, tx).revision !== revision) {
+      throw new RequestError(409, "This credential changed. Discover repositories again.");
+    }
+    const record = tx.insert(repositories).values({ id: randomUUID(), ...entry })
+      .onConflictDoUpdate({ target: repositories.nodeId, set: entry })
+      .returning({ id: repositories.id }).get();
+    const checkedAt = new Date().toISOString();
+    const observed = { access: "available", checkedAt, lastSuccessAt: checkedAt };
+    tx.insert(repositoryCredentials).values({ repositoryId: record.id, credentialId, ...observed })
+      .onConflictDoUpdate({ target: [repositoryCredentials.repositoryId, repositoryCredentials.credentialId], set: observed }).run();
+    return record.id;
+  });
+}
+
+export async function discoveryAction(request: NextRequest, fields: Record<string, unknown>) {
+  const session = requireVault(request);
+  const { action, credentialId } = fields;
+  if (typeof credentialId !== "string") throw new RequestError(400, "Select a credential.");
+  const credential = getCredential(credentialId);
+  const token = readSecret(database(), session.key, credential.secretId, `credential:${credential.id}:token`);
+  try {
+    if (action === "discover") {
+      const { page } = fields;
+      if (typeof page !== "number" || !Number.isSafeInteger(page) || page < 1) {
+        throw new RequestError(400, "Select a valid discovery page.");
+      }
+      const result = await github.list(token, credential.ownerKind, credential.resourceOwner, page);
+      return { entries: withImported(result.repositories), next: result.next };
+    }
+    if (action === "lookup") {
+      const locator = typeof fields.lookup === "string" && fields.lookup.length <= 500
+        ? repositoryLocator(fields.lookup) : undefined;
+      if (!locator) throw new RequestError(400, "Enter owner/repository or a GitHub repository URL.");
+      return { entries: withImported([await github.repository(token, locator)]) };
+    }
+    if (action === "import") {
+      const selection = importCandidates(fields.entries);
+      const saved: string[] = [];
+      const errors: Array<{ nodeId: string; message: string }> = [];
+      for (const candidate of selection) {
+        try {
+          const entry = await github.repository(token, candidate);
+          if (candidate.nodeId !== entry.nodeId) {
+            errors.push({ nodeId: candidate.nodeId, message: "Repository identity changed. Discover it again." });
+            continue;
+          }
+          if (requireVault(request) !== session) throw new RequestError(423, "Unlock the vault and try again.");
+          persistImport(database(), credential.id, credential.revision, entry);
+          saved.push(entry.nodeId);
+        } catch (error) {
+          if (!(error instanceof GitHubFailure)) throw error;
+          errors.push({ nodeId: candidate.nodeId, message: error.message });
+          if (error.code === "rate-limit" || error.code === "auth" || error.code === "offline") break;
+        }
+      }
+      return { saved, errors };
+    }
+    throw new RequestError(400, "Choose a discovery or import action.");
+  } catch (error) {
+    if (error instanceof GitHubFailure) throw new RequestError(422, error.message);
+    throw error;
+  }
+}

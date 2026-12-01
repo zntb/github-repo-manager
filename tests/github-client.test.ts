@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { GitHubClient } from "../src/server/github/client";
 import { fixtureTransport } from "./support/fixture-transport";
+import { fixtureRepository } from "./support/github";
 
 test("validates stable account identity and checks the configured GET listing", async () => {
   const client = new GitHubClient(fixtureTransport({
@@ -10,7 +11,7 @@ test("validates stable account identity and checks the configured GET listing", 
       return Response.json({ node_id: "stable-user", login: "test-user" });
     },
     "GET https://api.github.com/orgs/test-org/repos?per_page=1&page=1": () =>
-      Response.json([{ node_id: "stable-repository" }]),
+      Response.json([fixtureRepository]),
   }));
   await expect(client.user("fixture-token")).resolves.toMatchObject({ nodeId: "stable-user", login: "test-user" });
   await expect(client.checkDiscovery("fixture-token", "organization", "test-org")).resolves.toEqual({ observed: 1 });

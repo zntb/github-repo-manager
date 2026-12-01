@@ -20,6 +20,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <Link href="/" className="brand">Repository Manager</Link>
             <nav aria-label="Main navigation">
               <Link href="/">Catalogue</Link>
+              <Link href="/import">Import</Link>
               <Link href="/connections">Connections</Link>
               <Link href="/vault">Vault</Link>
             </nav>

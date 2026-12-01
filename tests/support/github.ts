@@ -1,0 +1,15 @@
+export const fixtureRepository = {
+  node_id: "stable-repository",
+  name: "test",
+  full_name: "test-org/test",
+  owner: { login: "test-org" },
+  html_url: "https://github.com/test-org/test",
+  visibility: "private",
+  description: null,
+  fork: false,
+  archived: false,
+  default_branch: "main",
+  created_at: "2026-01-01T10:00:00Z",
+  updated_at: "2026-01-02T10:00:00Z",
+  pushed_at: null,
+};
