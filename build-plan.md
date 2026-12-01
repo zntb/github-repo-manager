@@ -89,8 +89,8 @@ Use temporary SQLite instances, synthetic secrets, a controllable clock where ne
 
 ## 09 — Add the stack taxonomy and manual overrides
 
-- [ ] Define normalized tags, effective primary precedence, framework-over-language ranking, deterministic ties and monorepo behavior, and the Unclassified fallback. Persist detected primary, tags, compact evidence, detector version, source SHA, and scan status separately from user overrides.
-- [ ] Implement manual primary, tag additions, suppressions, and reset in the Stack tab. Keep the effective primary in the visible tags when applicable. Update catalogue filters, groups, and sorting from the same effective stack calculation. Surface stale and partial evidence states when present.
+- [x] Define normalized tags, effective primary precedence, framework-over-language ranking, deterministic ties and monorepo behavior, and the Unclassified fallback. Persist detected primary, tags, compact evidence, detector version, source SHA, and scan status separately from user overrides.
+- [x] Implement manual primary, tag additions, suppressions, and reset in the Stack tab. Keep the effective primary in the visible tags when applicable. Update catalogue filters, groups, and sorting from the same effective stack calculation. Surface stale and partial evidence states when present.
 - **Vitest** — Cover normalization, precedence, visibility of the effective primary, additions and suppressions, reset, deterministic ranking, and preservation during reimport.
 - **Playwright** — Override and reset a stack offline, verify catalogue placement, and check that manual tags survive reimport with a different credential.
 
@@ -160,3 +160,4 @@ Use temporary SQLite instances, synthetic secrets, a controllable clock where ne
 | 2026-12-01 | 06 | `6a455e8` | TypeScript, ESLint, 18 Vitest tests, 6 Chromium Playwright tests, production build, and diff checks passed. Verified sorting, grouping, filters, and overview navigation against an offline GitHub fixture. |
 | 2026-12-01 | 07 | `0e1d022` | TypeScript, ESLint, 19 Vitest tests, 7 Chromium Playwright tests, production build, and diff checks passed. Verified offline note edits and transactional deletion including rollback. |
 | 2026-12-01 | 08 | `1cba347` | TypeScript, ESLint, 20 Vitest tests, 8 Chromium Playwright tests, production build, and diff checks passed. Verified offline setup, no-store secret reads, clipboard copy, masking, and dependent secret deletion. |
+| 2026-12-01 | 09 | `19fae91` | TypeScript, ESLint, 22 Vitest tests, 10 Chromium Playwright tests, production build, and diff checks passed. Browser tests use the compiled app and verify manual overrides, reimport preservation, and disabled credential forms before hydration. |
