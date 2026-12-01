@@ -55,6 +55,7 @@ export const test = base.extend<{
   app: { readonly origin: string; path: string; restart: () => Promise<void>;
     advance: (ms: number) => Promise<void>; logs: () => string };
 }>({
+  // eslint-disable-next-line no-empty-pattern -- Playwright requires destructuring for fixture dependencies.
   app: async ({}, provide) => {
     const directory = await mkdtemp(join(tmpdir(), "repo-manager-playwright-"));
     const path = join(directory, "fixture.sqlite3");

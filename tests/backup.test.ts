@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
@@ -9,6 +9,7 @@ import { repositories, secrets, vault } from "../src/server/db/schema";
 import { repositoryLocalAction, repositoryNotes } from "../src/server/repository-local";
 import { encryptedSecret, readSecret, vaultEnvelope } from "../src/server/vault";
 import { unwrapKey, wrapKey } from "../src/server/vault/crypto";
+import { makeHistoricalMigrations } from "./support/migrations";
 
 const row = { id: "local", nodeId: "stable", name: "test", fullName: "alpha/test",
   owner: "alpha", visibility: "private" as const, webUrl: "https://github.com/alpha/test",
@@ -49,17 +50,14 @@ test("restores and upgrades a backup created with an earlier migration set", asy
   const dir = await mkdtemp(join(tmpdir(), "repo-manager-legacy-"));
   try {
     const legacy = join(dir, "legacy-migrations");
-    await mkdir(join(legacy, "meta"), { recursive: true });
-    const journal = JSON.parse(await readFile("drizzle/meta/_journal.json", "utf8"));
-    await writeFile(join(legacy, "meta", "_journal.json"), JSON.stringify({ ...journal, entries: journal.entries.slice(0, 1) }));
-    await copyFile("drizzle/0000_foundation.sql", join(legacy, "0000_foundation.sql"));
+    const expectedMigrations = await makeHistoricalMigrations(legacy, 1);
     const source = join(dir, "earlier.sqlite3");
     const database = openDatabase(source, legacy);
     try { database.orm.insert(repositories).values(row).run(); }
     finally { database.client.close(); }
     const backup = await backupDatabase(source, join(dir, "backup.sqlite3"));
     const upgraded = await restoreDatabase(backup, join(dir, "new", "catalogue.sqlite3"));
-    expect(verifyDatabase(upgraded)).toBe(journal.entries.length);
+    expect(verifyDatabase(upgraded)).toBe(expectedMigrations);
     const second = openDatabase(upgraded);
     try {
       expect(second.orm.select().from(repositories).get()?.fullName).toBe(row.fullName);
