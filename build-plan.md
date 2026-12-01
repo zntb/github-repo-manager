@@ -27,9 +27,9 @@ Use temporary SQLite instances, synthetic secrets, a controllable clock where ne
 
 ## 01 — Scaffold the local application and test commands
 
-- [ ] Confirm the implementation branch and push destination. This workspace has no Git metadata or configured remote. Establish the local repository when implementation starts and obtain the intended remote before the first push. Keep publication pending if no destination is available.
-- [ ] Pin a compatible supported Node.js LTS, Next.js 16, strict TypeScript, ESLint, Vitest, Playwright, Drizzle ORM, and `better-sqlite3`. Commit the npm lockfile. Verify the native driver and browser installation path on Windows and Linux or record the unavailable environment.
-- [ ] Add a minimal catalogue shell with accessible navigation. Configure loopback binding for development and production, a Node runtime for native dependencies, local assets, and disabled telemetry. Set up the gate commands and a test transport that can simulate responses, network failures, and delays. Keep temporary databases, credentials, logs, and test artifacts out of Git. [Next.js deployment](https://nextjs.org/docs/app/getting-started/deploying)
+- [x] Confirm the implementation branch and push destination. The destination is `zntb/github-repo-manager` on `main`.
+- [x] Pin a compatible supported Node.js LTS, Next.js 16, strict TypeScript, ESLint, Vitest, Playwright, Drizzle ORM, and `better-sqlite3`. Commit the npm lockfile. Verify the native driver and browser installation path on Windows and Linux or record the unavailable environment.
+- [x] Add a minimal catalogue shell with accessible navigation. Configure loopback binding for development and production, a Node runtime for native dependencies, local assets, and disabled telemetry. Set up the gate commands and a test transport that can simulate responses, network failures, and delays. Keep temporary databases, credentials, logs, and test artifacts out of Git. [Next.js deployment](https://nextjs.org/docs/app/getting-started/deploying)
 - **Vitest** — Verify test transport routing and isolation, including an unexpected request that fails without outbound traffic.
 - **Playwright** — Start the app using the loopback configuration and open the catalogue shell with keyboard navigation.
 
@@ -150,8 +150,6 @@ Use temporary SQLite instances, synthetic secrets, a controllable clock where ne
 
 ## Implementation progress
 
-All 16 steps are pending.
-
 | Date | Step | Implementation commit | Verification and remaining gaps |
 | --- | --- | --- | --- |
-| — | — | — | No implementation checks have run. |
+| 2026-12-01 | 01 | `7492608` | TypeScript, ESLint, 2 Vitest tests, 1 Chromium Playwright test, production build, and diff check passed. The Windows native SQLite driver loaded and ran a query. Linux setup remains unverified because WSL access was denied. |
