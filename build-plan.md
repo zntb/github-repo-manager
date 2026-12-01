@@ -67,9 +67,9 @@ Use temporary SQLite instances, synthetic secrets, a controllable clock where ne
 
 ## 06 — Deliver catalogue search, sorting, grouping, and overview
 
-- [ ] Add local search, account and owner filters, visibility and stack filters, and grouping by effective primary stack. Implement ascending and descending sort for name, GitHub creation date, effective primary stack, and Modified using GitHub `updated_at`. Define consistent null placement and a stable repository identity tie-breaker.
-- [ ] Show visibility, primary stack, tags, access state, and latest sync status. Use Unclassified until a classification exists. Create the detail shell and Overview with distinct labels for creation, modification, push, latest default-branch commit, local edit, and sync dates. Store UTC and display local time. Render unknown and never-synced states explicitly.
-- [ ] Verify keyboard navigation and accessible labels for controls, filters, and navigation. Keep catalogue queries local while GitHub is unreachable or the vault is locked.
+- [x] Add local search, account and owner filters, visibility and stack filters, and grouping by effective primary stack. Implement ascending and descending sort for name, GitHub creation date, effective primary stack, and Modified using GitHub `updated_at`. Define consistent null placement and a stable repository identity tie-breaker.
+- [x] Show visibility, primary stack, tags, access state, and latest sync status. Use Unclassified until a classification exists. Create the detail shell and Overview with distinct labels for creation, modification, push, latest default-branch commit, local edit, and sync dates. Store UTC and display local time. Render unknown and never-synced states explicitly.
+- [x] Verify keyboard navigation and accessible labels for controls, filters, and navigation. Keep catalogue queries local while GitHub is unreachable or the vault is locked.
 - **Vitest** — Exercise both directions for all four sorts, ties, nulls, grouping, search, and intersecting filters.
 - **Playwright** — Browse and filter imported repositories with a locked vault and simulated offline GitHub. Verify sorting, navigation to Overview, and labelled dates.
 
@@ -157,3 +157,4 @@ Use temporary SQLite instances, synthetic secrets, a controllable clock where ne
 | 2026-12-01 | 03 | `bc2c629` | TypeScript, ESLint, 8 Vitest tests, 3 Chromium Playwright tests, production build, and diff checks passed. Verified wrong passphrase rejection, explicit lock, session expiry, and restart. |
 | 2026-12-01 | 04 | `7be06cc` | TypeScript, ESLint, 11 Vitest tests, 4 Chromium Playwright tests, production build, and diff checks passed. Browser fixtures covered two logins and two scopes for one login. |
 | 2026-12-01 | 05 | `b926dcf` | TypeScript, ESLint, 13 Vitest tests, 5 Chromium Playwright tests, production build, and diff checks passed. Verified preview-only discovery, across-page selection, direct lookup, and stable-ID reimport. |
+| 2026-12-01 | 06 | `6a455e8` | TypeScript, ESLint, 18 Vitest tests, 6 Chromium Playwright tests, production build, and diff checks passed. Verified sorting, grouping, filters, and overview navigation against an offline GitHub fixture. |
