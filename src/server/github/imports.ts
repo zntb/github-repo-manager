@@ -4,7 +4,7 @@ import { eq, inArray } from "drizzle-orm";
 import type { NextRequest } from "next/server";
 import type { DiscoveryEntry, RemoteRepository, RepositoryLocator } from "../../lib/repository";
 import { database, type AppDatabase } from "../db";
-import { repositories, repositoryCredentials, syncRecords } from "../db/schema";
+import { credentials, repositories, repositoryCredentials, syncRecords } from "../db/schema";
 import { RequestError } from "../http";
 import { readSecret, requireVault } from "../vault";
 import { GitHubFailure, github, repositoryLocator } from "./client";
@@ -32,24 +32,64 @@ function withImported(remote: RemoteRepository[]): DiscoveryEntry[] {
   return remote.map(entry => ({ ...entry, imported: existing.has(entry.nodeId) }));
 }
 
+function writeImport(tx: Pick<AppDatabase, "select" | "insert" | "update">, credentialId: string, entry: RemoteRepository) {
+  const previous = tx.select().from(repositories).where(eq(repositories.nodeId, entry.nodeId)).get();
+  const record = tx.insert(repositories).values({ id: randomUUID(), ...entry })
+    .onConflictDoUpdate({ target: repositories.nodeId, set: entry })
+    .returning({ id: repositories.id }).get();
+  if (previous && (previous.defaultBranch !== entry.defaultBranch || previous.fullName !== entry.fullName)) {
+    tx.update(syncRecords).set({ commitState: "stale" }).where(eq(syncRecords.repositoryId, record.id)).run();
+  }
+  const checkedAt = new Date().toISOString();
+  const observed = { access: "available", checkedAt, lastSuccessAt: checkedAt };
+  tx.insert(repositoryCredentials).values({ repositoryId: record.id, credentialId, ...observed })
+    .onConflictDoUpdate({ target: [repositoryCredentials.repositoryId, repositoryCredentials.credentialId], set: observed }).run();
+  return { id: record.id, added: !previous };
+}
+
 export function persistImport(db: AppDatabase, credentialId: string, revision: number, entry: RemoteRepository) {
   return db.transaction((tx) => {
     if (getCredential(credentialId, tx).revision !== revision) {
       throw new RequestError(409, "This credential changed. Discover repositories again.");
     }
-    const previous = tx.select().from(repositories).where(eq(repositories.nodeId, entry.nodeId)).get();
-    const record = tx.insert(repositories).values({ id: randomUUID(), ...entry })
-      .onConflictDoUpdate({ target: repositories.nodeId, set: entry })
-      .returning({ id: repositories.id }).get();
-    if (previous && (previous.defaultBranch !== entry.defaultBranch || previous.fullName !== entry.fullName)) {
-      tx.update(syncRecords).set({ commitState: "stale" }).where(eq(syncRecords.repositoryId, record.id)).run();
-    }
-    const checkedAt = new Date().toISOString();
-    const observed = { access: "available", checkedAt, lastSuccessAt: checkedAt };
-    tx.insert(repositoryCredentials).values({ repositoryId: record.id, credentialId, ...observed })
-      .onConflictDoUpdate({ target: [repositoryCredentials.repositoryId, repositoryCredentials.credentialId], set: observed }).run();
-    return record.id;
+    return writeImport(tx, credentialId, entry).id;
   });
+}
+
+export async function discoverConnectedRepositories(db: AppDatabase, key: () => Buffer) {
+  const connections = db.select().from(credentials).orderBy(credentials.resourceOwner, credentials.label, credentials.id).all();
+  if (!connections.length) throw new RequestError(409, "Connect a GitHub account before syncing.");
+  let added = 0;
+  const discoveryErrors: Array<{ connection: string; message: string }> = [];
+  for (const credential of connections) {
+    try {
+      const token = readSecret(db, key(), credential.secretId, `credential:${credential.id}:token`);
+      const discovered = new Map<string, RemoteRepository>();
+      let page: number | null = 1;
+      while (page !== null) {
+        key();
+        const result = await github.list(token, credential.ownerKind, credential.resourceOwner, page);
+        for (const entry of result.repositories) discovered.set(entry.nodeId, entry);
+        page = result.next;
+      }
+      key();
+      added += db.transaction((tx) => {
+        if (getCredential(credential.id, tx).revision !== credential.revision) {
+          throw new RequestError(409, "The credential changed during discovery. Try again.");
+        }
+        let imported = 0;
+        for (const entry of discovered.values()) {
+          if (writeImport(tx, credential.id, entry).added) imported++;
+        }
+        return imported;
+      });
+    } catch (error) {
+      if (error instanceof RequestError && error.status === 423) throw error;
+      if (!GitHubFailure.is(error) && !(error instanceof RequestError)) throw error;
+      discoveryErrors.push({ connection: `${credential.label} (${credential.resourceOwner})`, message: error.message });
+    }
+  }
+  return { added, discoveryErrors };
 }
 
 export async function discoveryAction(request: NextRequest, fields: Record<string, unknown>) {

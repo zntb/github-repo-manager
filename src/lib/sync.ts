@@ -15,6 +15,12 @@ export interface SyncOutcome {
   attemptedAt: string;
 }
 
+export interface ConnectionSyncResult {
+  added: number;
+  discoveryErrors: Array<{ connection: string; message: string }>;
+  outcomes: SyncOutcome[];
+}
+
 export const syncLabels: Record<SyncStatus, string> = {
   complete: "Complete", partial: "Partial", failed: "Failed", deferred: "Deferred",
 };

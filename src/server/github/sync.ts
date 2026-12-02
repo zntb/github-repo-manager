@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, count, desc, eq } from "drizzle-orm";
 import type { RemoteRepository } from "../../lib/repository";
 import type { Detection } from "../../lib/stack";
 import type { CommitSnapshot, SyncOutcome, SyncStatus } from "../../lib/sync";
@@ -79,6 +79,7 @@ function writeSnapshots(db: AppDatabase, initial: RemoteRepository & { id: strin
     if (best?.result.metadata && current.fullName !== initial.fullName && current.fullName !== best.result.metadata.fullName) {
       throw new RequestError(409, "Repository metadata changed during refresh. Try again.");
     }
+    let unavailable = 0;
     for (const observation of attempts) {
       const { id, revision, result } = observation;
       const credential = tx.select({ revision: credentials.revision }).from(credentials).where(eq(credentials.id, id)).get();
@@ -88,6 +89,7 @@ function writeSnapshots(db: AppDatabase, initial: RemoteRepository & { id: strin
         continue;
       }
       const failure = result.error ?? result.scanFailure;
+      if (!result.metadata && failure?.code === "unavailable") unavailable++;
       tx.update(repositoryCredentials).set({
         access: failure?.code ?? "available",
         checkedAt: at,
@@ -108,7 +110,10 @@ function writeSnapshots(db: AppDatabase, initial: RemoteRepository & { id: strin
     const complete = commitVerified && staged.detection?.status !== "partial";
     const status: SyncStatus = complete ? "complete" : staged?.metadata ? "partial" :
       staged?.error?.code === "rate-limit" ? "deferred" : "failed";
+    const needsReview = status === "failed" && unavailable > 0 && unavailable === tx.select({ total: count() })
+      .from(repositoryCredentials).where(eq(repositoryCredentials.repositoryId, repositoryId)).get()?.total;
     const message = complete ? staged.commit === null ? "GitHub confirmed the repository is empty." : "Repository refreshed." :
+      needsReview ? "Review needed. GitHub could not confirm access or availability with any linked credential." :
       staged?.scanPartialReason ? `Stack scan was partial. ${staged.scanPartialReason}` :
         staged?.error?.message ?? "No GitHub credentials are linked.";
     if (staged?.metadata) tx.update(repositories).set(staged.metadata).where(eq(repositories.id, repositoryId)).run();

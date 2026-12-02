@@ -4,6 +4,7 @@ import type { SyncOutcome } from "../../lib/sync";
 import type { AppDatabase } from "../db";
 import { bulkResults, repositories, repositoryCredentials } from "../db/schema";
 import { RequestError } from "../http";
+import { discoverConnectedRepositories } from "./imports";
 import { syncRepository } from "./sync";
 
 const state = globalThis as typeof globalThis & { repositoryManagerBulk?: WeakSet<AppDatabase> };
@@ -17,14 +18,15 @@ export function bulkSummary(db: AppDatabase) {
     .orderBy(bulkResults.position, repositories.fullName, repositories.id).all();
 }
 
-export async function bulkSync(db: AppDatabase, key: () => Buffer, requested?: string[]) {
+export async function bulkSync(db: AppDatabase, key: () => Buffer, requested?: string[], discover = false) {
   if (running.has(db)) throw new RequestError(409, "A bulk sync is already running.");
   running.add(db);
   try {
+    const discovery = discover ? await discoverConnectedRepositories(db, key) : undefined;
     const chosen = db.selectDistinct({ id: repositories.id, fullName: repositories.fullName }).from(repositories)
       .innerJoin(repositoryCredentials, eq(repositoryCredentials.repositoryId, repositories.id))
       .where(requested ? inArray(repositories.id, requested) : undefined).orderBy(repositories.fullName, repositories.id).all();
-    if (!chosen.length) throw new RequestError(409, "No selected repositories have a linked credential.");
+    if (!chosen.length && !discover) throw new RequestError(409, "No selected repositories have a linked credential.");
     const outcomes: SyncOutcome[] = [];
     for (const { id } of chosen) {
       try { outcomes.push(await syncRepository(db, id, key)); }
@@ -44,6 +46,6 @@ export async function bulkSync(db: AppDatabase, key: () => Buffer, requested?: s
         }
       });
     });
-    return bulkSummary(db);
+    return { summary: bulkSummary(db), outcomes, discovery };
   } finally { running.delete(db); }
 }

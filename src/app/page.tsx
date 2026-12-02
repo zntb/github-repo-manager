@@ -5,6 +5,7 @@ import Link from "next/link";
 import { filterCatalogue, groupCatalogue, readFilters, sortFields, type CatalogueEntry } from "@/lib/catalogue";
 import { loadCatalogue } from "@/server/catalogue";
 import { database } from "@/server/db";
+import { credentials } from "@/server/db/schema";
 import { bulkSummary } from "@/server/github/bulk";
 import { BulkSync } from "./bulk-sync";
 import { Archive, Download, Search } from "lucide-react";
@@ -37,6 +38,8 @@ export default async function CataloguePage({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const filters = readFilters(await searchParams);
+  const db = database();
+  const hasConnections = Boolean(db.select({ id: credentials.id }).from(credentials).limit(1).get());
   const catalogue = loadCatalogue();
   const entries = filterCatalogue(catalogue, filters);
   const accounts = new Map(catalogue.flatMap(entry => entry.accounts.map(account => [account.id, account.login] as const)));
@@ -96,9 +99,10 @@ export default async function CataloguePage({ searchParams }: {
               <section className="table-wrap" aria-label={stack} key={stack}><h2>{stack}</h2><RepositoryList entries={rows} /></section>
             ))
           ) : <div className="table-wrap"><RepositoryList entries={entries} /></div>}
-          <BulkSync linked={catalogue.filter(entry => entry.accounts.length > 0).map(entry => entry.id)} summary={bulkSummary(database())} />
         </>
       )}
+      <BulkSync hasConnections={hasConnections} linked={catalogue.filter(entry => entry.accounts.length > 0).map(entry => entry.id)}
+        summary={bulkSummary(db)} />
     </>
   );
 }

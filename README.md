@@ -125,6 +125,8 @@ Start the app with `REPO_MANAGER_DB_PATH` set to the restored file. Open the cat
 
 Sync a repository from Overview or use **Sync all linked repositories** in the catalogue. A preferred or most recently successful credential is tried first. GitHub access indicators describe the most recent observed result. GitHub may return an unavailable response when a credential loses private access.
 
+Use **Discover and sync all connections** in the catalogue to check every connected credential, add repositories they can discover, and refresh linked repositories. Unlock the vault before running it. When GitHub reports a repository as unavailable through every linked credential, sync flags it for review. The catalogue keeps that repository and its local data, and you can remove it manually from its Overview.
+
 | Outcome | Meaning |
 | --- | --- |
 | Complete | GitHub metadata, the default-branch commit, and applicable stack evidence were checked. A confirmed empty repository also counts as complete. |

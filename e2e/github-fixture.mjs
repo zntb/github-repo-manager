@@ -44,7 +44,7 @@ export function installGitHubFixture() {
     if (url.pathname === "/user/repos" && token !== "github_pat_fixture_org") {
       if (user.login === "beta") return Response.json([beta]);
       if (url.searchParams.get("per_page") === "1") return Response.json([core]);
-      if (url.searchParams.get("page") === "2") return Response.json([extra]);
+      if (url.searchParams.get("page") === "2") return Response.json(state.missingExtra ? [] : [extra]);
       return Response.json([core, hidden], {
         headers: { link: '<https://api.github.com/user/repos?per_page=30&page=2>; rel="next"' },
       });
@@ -58,6 +58,7 @@ export function installGitHubFixture() {
       const repository = candidates.find(({ full_name }) =>
         url.pathname === `/repos/${full_name}` || url.pathname.startsWith(`/repos/${full_name}/`));
       if (!repository) return Response.json({}, { status: 404 });
+      if (state.missingExtra && repository === extra) return Response.json({}, { status: 404 });
       if (state.rateLimit === repository.full_name) {
         return Response.json({}, { status: 429, headers: { "retry-after": "1" } });
       }

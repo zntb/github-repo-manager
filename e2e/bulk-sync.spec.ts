@@ -41,3 +41,27 @@ test("shows bulk outcomes, defers rate-limited work, and retries incomplete resu
   await expect(row("beta/public")).toContainText("Complete");
   await expect(row("alpha/core")).toContainText("Complete");
 });
+
+test("discovers all connected accounts from an empty catalogue and flags unavailable repositories", async ({ app, page }) => {
+  await fixturePost(page.request, app.origin, "/api/vault", { action: "create", passphrase: fixturePassphrase });
+  await fixtureCredential(page.request, app.origin);
+  await fixturePost(page.request, app.origin, "/api/credentials", {
+    ownerKind: "personal", label: "Beta", resourceOwner: "beta", token: "github_pat_fixture_beta",
+  });
+
+  await page.goto(app.origin);
+  const bulk = page.getByRole("region", { name: "Bulk sync" });
+  const discover = bulk.getByRole("button", { name: "Discover and sync all connections" });
+  const catalogue = page.getByRole("table", { name: "Repositories" });
+  await discover.click();
+  await expect(bulk.getByRole("status")).toContainText("New repositories added to the catalogue: 4.");
+  await expect(catalogue.getByRole("link", { name: "alpha/extra" })).toBeVisible();
+  await expect(catalogue.getByRole("link", { name: "beta/public" })).toBeVisible();
+
+  await githubState(app.path, { missingExtra: true });
+  await discover.click();
+  await expect(bulk.getByRole("alert")).toContainText("New repositories added to the catalogue: 0.");
+  await expect(bulk.getByRole("listitem").filter({ hasText: "alpha/extra" }))
+    .toContainText("Review needed. GitHub could not confirm access or availability with any linked credential.");
+  await expect(catalogue.getByRole("link", { name: "alpha/extra" })).toBeVisible();
+});
