@@ -38,7 +38,7 @@ export function RepositoryCredentials({ repositoryId, links }: { repositoryId: s
           <span>{link.access === "available" ? "Access observed" : "Access unconfirmed"}</span>
           {link.preferred && <span>Preferred</span>}</li>)}
       </ul>
-      <PostForm className="inline-actions" onSubmit={save}>
+      <PostForm className="flex items-end gap-2" onSubmit={save}>
         <label>Preferred credential <NativeSelect name="preferred" defaultValue={links.find(link => link.preferred)?.id ?? ""}>
           <option value="">Last successful credential</option>
           {links.map(link => <option value={link.id} key={link.id}>{link.label} ({link.login})</option>)}

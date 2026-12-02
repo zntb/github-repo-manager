@@ -195,7 +195,7 @@ export function RepositorySetup({ repositoryId, profiles }: { repositoryId: stri
     <section className="panel" aria-labelledby="setup-heading">
       <h2 id="setup-heading">Setup &amp; Environment</h2>
       <p>Commands are saved as text. Use the <Link href="/vault">vault</Link> for actual environment values.</p>
-      <PostForm className="inline-actions" onSubmit={async (event) => {
+      <PostForm className="flex items-end gap-2" onSubmit={async (event) => {
         const form = event.currentTarget;
         if (await write({ action: "saveProfile", ...formFields(event) })) form.reset();
       }}>
