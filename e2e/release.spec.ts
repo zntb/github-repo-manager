@@ -31,7 +31,7 @@ test("connects, previews, imports, annotates, and resyncs without losing local e
 
   await page.getByRole("link", { name: "Overview", exact: true }).click();
   await page.getByRole("button", { name: "Sync from GitHub" }).click();
-  await expect(page.getByText("Complete. Repository refreshed.")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Sync completed successfully" })).toContainText("Repository refreshed.");
   const resync = page.waitForResponse(response => response.url().endsWith("/api/sync"));
   await page.getByRole("button", { name: "Sync from GitHub" }).click();
   expect((await (await resync).json()).status).toBe("complete");

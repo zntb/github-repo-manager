@@ -26,4 +26,9 @@ test("refreshes the default-branch commit while a local note is edited and prese
   await expect(page.getByRole("button", { name: "Retry sync" })).toBeVisible();
   await page.getByRole("link", { name: "Notes" }).click();
   await expect(page.getByRole("heading", { name: "Edited during refresh" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Overview" }).click();
+  await fixturePost(page.request, app.origin, "/api/vault", { action: "lock" });
+  await page.getByRole("button", { name: "Retry sync" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Sync failed" })).toContainText("Unlock the vault and try again.");
 });

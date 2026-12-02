@@ -82,6 +82,7 @@ body { display: grid; grid-template-columns: 14rem minmax(0, 1fr); align-content
 .panel h2, .empty h2 { font-size: 1.2rem; line-height: 1.3; letter-spacing: -.02em; }
 .panel h2 { margin-bottom: .85rem; }
 .panel + .panel, .bulk-panel, .import-preview { margin-top: 1rem; }
+.bulk-panel { max-height: min(18rem, 50dvh); overflow-y: auto; }
 .import-preview h2 { font-size: 1.2rem; }
 .import-actions { border-top: 1px solid var(--border); padding-top: .75rem; }
 .import-actions > p { margin-right: auto; color: var(--muted-foreground); }
