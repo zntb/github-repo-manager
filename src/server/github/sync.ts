@@ -19,6 +19,7 @@ interface StagedRead {
   error?: GitHubFailure;
   detection?: Detection;
   scanFailure?: GitHubFailure;
+  scanPartialReason?: string;
 }
 
 interface Observation {
@@ -108,7 +109,7 @@ function writeSnapshots(db: AppDatabase, initial: RemoteRepository & { id: strin
     const status: SyncStatus = complete ? "complete" : staged?.metadata ? "partial" :
       staged?.error?.code === "rate-limit" ? "deferred" : "failed";
     const message = complete ? staged.commit === null ? "GitHub confirmed the repository is empty." : "Repository refreshed." :
-      staged?.detection?.status === "partial" ? `Stack scan was partial.${staged.scanFailure ? ` ${staged.scanFailure.message}` : ""}` :
+      staged?.scanPartialReason ? `Stack scan was partial. ${staged.scanPartialReason}` :
         staged?.error?.message ?? "No GitHub credentials are linked.";
     if (staged?.metadata) tx.update(repositories).set(staged.metadata).where(eq(repositories.id, repositoryId)).run();
     if (staged?.detection) {
@@ -184,6 +185,7 @@ async function runSync(db: AppDatabase, repositoryId: string, key: () => Buffer,
         token, result.metadata, result.commit.sha);
       result.detection = scan.detection;
       result.scanFailure = scan.failure;
+      result.scanPartialReason = scan.partialReason;
     }
     const observation = { id: credential.id, revision: credential.revision, result, validation };
     observations.push(observation);

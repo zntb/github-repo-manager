@@ -13,14 +13,17 @@ function payload(text: string) { return { text, size: Buffer.byteLength(text) };
 
 test("classifies practical manifest and marker signals at one SHA in a bounded monorepo", async () => {
   const files: Record<string, RepositoryContents> = {
-    "": [marker("package.json", packageBody.length), marker("tsconfig.json"), marker("Cargo.toml"),
-      marker("go.mod"), marker("pyproject.toml"), marker("foundry.toml"), marker(".env"), marker("apps", 0, "dir")],
+    "": [marker("package.json", packageBody.length), marker("tsconfig.json"), marker("go.mod"),
+      marker("pyproject.toml"), marker("foundry.toml"), marker(".env"), marker("apps", 0, "dir"), marker("packages", 0, "dir")],
     "package.json": payload(packageBody),
     apps: [marker("apps/dashboard", 0, "dir"), marker("apps/service", 0, "dir")],
     "apps/dashboard": [marker("apps/dashboard/package.json", packageBody.length)],
     "apps/dashboard/package.json": payload(packageBody),
     "apps/service": [marker("apps/service/composer.json", composerBody.length)],
     "apps/service/composer.json": payload(composerBody),
+    packages: [marker("packages/shared", 0, "dir"), marker("packages/tools", 0, "dir")],
+    "packages/shared": [],
+    "packages/tools": [marker("packages/tools/Cargo.toml")],
   };
   const visited: string[] = [];
   const { detection } = await scanStack({
@@ -31,25 +34,25 @@ test("classifies practical manifest and marker signals at one SHA in a bounded m
     primary: "Next.js", status: "complete", sourceSha: sha, version: detectorVersion,
     tags: ["Next.js", "Laravel", "React", "Solidity", "Rust", "Go", "Python", "TypeScript", "JavaScript", "PHP"],
   });
-  expect(visited).toEqual(["", "package.json", "apps", "apps/dashboard", "apps/dashboard/package.json", "apps/service", "apps/service/composer.json"]);
+  expect(visited).toEqual(["", "package.json", "apps", "apps/dashboard", "apps/dashboard/package.json",
+    "apps/service", "apps/service/composer.json", "packages", "packages/shared", "packages/tools"]);
   expect(reusableDetection(detection, sha)).toBe(true);
   expect(reusableDetection({ ...detection, version: detectorVersion + 1 }, sha)).toBe(false);
   expect(reusableDetection({ ...detection, status: "partial" }, sha)).toBe(false);
 });
 
-test("uses a lower-confidence fallback and marks malformed or oversized evidence and workspace truncation partial", async () => {
+test("uses a lower-confidence fallback and marks malformed or oversized evidence partial", async () => {
   const visits: string[] = [];
   const { detection } = await scanStack({
     async contents(_token, _repository, _ref, path) {
       visits.push(path);
-      if (!path) return [marker("package.json", 1_000_000), marker("composer.json", 1), marker("apps", 0, "dir")];
+      if (!path) return [marker("package.json", 1_000_000), marker("composer.json", 1)];
       if (path === "composer.json") return { text: "{", size: 1 };
-      if (path === "apps") return Array.from({ length: 10 }, (_, n) => marker(`apps/app${n}`, 0, "dir"));
       return [];
     },
     async languages() { return ["Python", "Unknown"]; },
   }, "fixture", repo, sha);
-  expect(visits).toEqual(["", "composer.json", "apps", "apps/app0", "apps/app1", "apps/app2"]);
+  expect(visits).toEqual(["", "composer.json"]);
   expect(detection).toMatchObject({
     status: "partial", primary: "Python",
     evidence: [{ path: "GitHub languages", tag: "Python", signal: "Lower-confidence language inventory" }],

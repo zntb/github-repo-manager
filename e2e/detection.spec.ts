@@ -24,7 +24,7 @@ test("records SHA-scoped stack evidence, skips complete rescans, and retains sta
 
   await githubState(app.path, { partialScan: true, sha: "b".repeat(40) });
   await page.getByRole("button", { name: "Sync from GitHub" }).click();
-  await expect(page.getByText("Partial. Stack scan was partial.")).toBeVisible();
+  await expect(page.getByText("Partial. Stack scan was partial. package.json exceeds the 48 KiB per-file scan limit.")).toBeVisible();
   await page.getByRole("link", { name: "Stack", exact: true }).click();
   await expect(page.getByText("stale evidence", { exact: false })).toBeVisible();
   await expect(page.getByText("a".repeat(40), { exact: true })).toBeVisible();

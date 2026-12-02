@@ -8,7 +8,6 @@ export const detectorVersion = 1;
 const maxRequests = 22;
 const maxFiles = 18;
 const maxBytes = 256 * 1024;
-const maxWorkspaceDirs = 3;
 
 type EvidenceClient = Pick<GitHubClient, "contents" | "languages">;
 
@@ -49,15 +48,19 @@ export async function scanStack(client: EvidenceClient, token: string, repositor
   let requests = 0;
   let files = 0;
   let bytes = 0;
-  let partial = false;
+  let partialReason: string | undefined;
   let stopped: GitHubFailure | undefined;
 
   async function fetchContents(path: string) {
-    if (stopped || requests >= maxRequests) { partial = true; return undefined; }
+    if (stopped) return undefined;
+    if (requests >= maxRequests) {
+      partialReason ??= `The scan reached its limit of ${maxRequests} contents requests.`;
+      return undefined;
+    }
     requests++;
     try { return await client.contents(token, repository, sourceSha, path); }
     catch (error) {
-      partial = true;
+      partialReason ??= `Could not read ${path || "the repository root"}.`;
       if (GitHubFailure.is(error) && ["auth", "permission", "rate-limit", "offline"].includes(error.code)) stopped = error;
       return undefined;
     }
@@ -65,8 +68,11 @@ export async function scanStack(client: EvidenceClient, token: string, repositor
 
   async function directory(path: string) {
     const entries = await fetchContents(path);
-    if (!Array.isArray(entries)) { partial = true; return []; }
-    if (entries.length >= 1000) partial = true;
+    if (!Array.isArray(entries)) {
+      partialReason ??= `Expected a directory listing for ${path || "the repository root"}.`;
+      return [];
+    }
+    if (entries.length >= 1000) partialReason ??= `The directory listing for ${path || "the repository root"} reached 1,000 entries.`;
     return [...entries].sort((a, b) => a.name < b.name ? -1 : a.name === b.name ? 0 : 1);
   }
 
@@ -74,8 +80,17 @@ export async function scanStack(client: EvidenceClient, token: string, repositor
     const candidates = entries.filter(entry => allowedFile(entry.name));
     const tsConfig = candidates.some(entry => entry.name === "tsconfig.json" && entry.type === "file" && entry.size <= evidenceLimit);
     for (const entry of candidates) {
-      if (++files > maxFiles || entry.type !== "file" || entry.size > evidenceLimit || bytes + entry.size > maxBytes) {
-        partial = true;
+      if (++files > maxFiles) {
+        partialReason ??= `The scan reached its limit of ${maxFiles} evidence files.`;
+        continue;
+      }
+      if (entry.type !== "file" || entry.size > evidenceLimit) {
+        partialReason ??= entry.type !== "file" ? `${entry.path} is not a regular file.` :
+          `${entry.path} exceeds the ${evidenceLimit / 1024} KiB per-file scan limit.`;
+        continue;
+      }
+      if (bytes + entry.size > maxBytes) {
+        partialReason ??= `The scan reached its total evidence limit of ${maxBytes / 1024} KiB.`;
         continue;
       }
       bytes += entry.size;
@@ -84,23 +99,23 @@ export async function scanStack(client: EvidenceClient, token: string, repositor
         continue;
       }
       const payload = await fetchContents(entry.path);
-      if (!payload || Array.isArray(payload) || payload.size !== entry.size) { partial = true; continue; }
+      if (!payload || Array.isArray(payload) || payload.size !== entry.size) {
+        partialReason ??= `GitHub returned unexpected contents for ${entry.path}.`;
+        continue;
+      }
       try { evidence.push(...manifestEvidence(entry, payload.text, tsConfig)); }
-      catch { partial = true; }
+      catch { partialReason ??= `${entry.path} could not be parsed as a dependency manifest.`; }
     }
   }
 
   const root = await directory("");
   await filesIn(root);
-  let remaining = maxWorkspaceDirs;
   for (const scope of workspaceRoots) {
     if (!root.some(entry => entry.name === scope && entry.type === "dir")) continue;
     const children = (await directory(scope)).filter(entry => entry.type === "dir");
     const eligible = children.filter(entry => safeDirectory(entry.name));
-    if (eligible.length !== children.length || eligible.length > remaining) partial = true;
-    const selected = eligible.slice(0, remaining);
-    remaining -= selected.length;
-    for (const child of selected) await filesIn(await directory(child.path));
+    if (eligible.length !== children.length) partialReason ??= `Some directories under ${scope}/ have names the scanner cannot read.`;
+    for (const child of eligible) await filesIn(await directory(child.path));
   }
   if (!evidence.length && !stopped && requests < maxRequests) {
     try {
@@ -109,14 +124,14 @@ export async function scanStack(client: EvidenceClient, token: string, repositor
         evidence.push({ path: "GitHub languages", tag, signal: "Lower-confidence language inventory" });
       }
     } catch (error) {
-      partial = true;
+      partialReason ??= "Could not read the repository's language list from GitHub.";
       if (GitHubFailure.is(error)) stopped = error;
     }
   }
   const tags = rankTags(evidence.map(entry => entry.tag));
   const detection: Detection = {
     primary: tags[0] ?? "Unclassified", tags, evidence,
-    sourceSha, version: detectorVersion, status: partial ? "partial" : "complete", checkedAt: new Date().toISOString(),
+    sourceSha, version: detectorVersion, status: partialReason ? "partial" : "complete", checkedAt: new Date().toISOString(),
   };
-  return { detection, failure: stopped };
+  return { detection, failure: stopped, partialReason: stopped?.message ?? partialReason };
 }

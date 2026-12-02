@@ -20,7 +20,7 @@ export function SyncRepository({ repositoryId, enabled, latest }: {
 
   return <section className="panel" aria-labelledby="sync-heading">
     <h2 id="sync-heading">GitHub sync</h2>
-    <p>{latest ? `${syncLabels[latest.status]}. ${latest.message}` : "This repository has never been synced."}</p>
+    <p role="status">{latest ? `${syncLabels[latest.status]}. ${latest.message}` : "This repository has never been synced."}</p>
     {enabled ? <PostForm className="inline-actions" onSubmit={async (event) => {
       event.preventDefault();
       setPending(true);
