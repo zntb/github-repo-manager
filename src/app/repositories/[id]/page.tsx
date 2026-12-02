@@ -38,7 +38,10 @@ export default async function RepositoryPage({ params, searchParams }: {
 
   return (
     <>
-      <div className="page-heading"><h1>{repository.fullName}</h1><a href={repository.webUrl} rel="noreferrer">Open on GitHub</a></div>
+      <div className="page-heading">
+        <h1>{repository.fullName}</h1>
+        <a href={repository.webUrl} target="_blank" rel="noopener noreferrer">Open on GitHub</a>
+      </div>
       <nav className="detail-nav" aria-label="Repository sections">
         <Link href={`/repositories/${id}`} aria-current={section === "overview" ? "page" : undefined}>Overview</Link>
         <Link href={`/repositories/${id}?section=stack`} aria-current={section === "stack" ? "page" : undefined}>Stack</Link>
