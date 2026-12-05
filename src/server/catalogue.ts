@@ -3,13 +3,15 @@ import { eq } from "drizzle-orm";
 import type { CatalogueEntry } from "../lib/catalogue";
 import { effectiveStack } from "../lib/stack";
 import { database } from "./db";
-import { accounts, bulkResults, credentials, repositories, repositoryCredentials } from "./db/schema";
+import { accounts, bulkResults, credentials, repositories, repositoryCredentials, repositoryOrganization } from "./db/schema";
 import { stackRecords } from "./stack";
 import { repositorySyncRecords } from "./github/sync";
 
 export function loadCatalogue(id?: string): CatalogueEntry[] {
   const db = database();
-  const rows = db.select().from(repositories).where(id === undefined ? undefined : eq(repositories.id, id)).all();
+  const rows = db.select({ repository: repositories, organization: repositoryOrganization }).from(repositories)
+    .leftJoin(repositoryOrganization, eq(repositories.id, repositoryOrganization.repositoryId))
+    .where(id === undefined ? undefined : eq(repositories.id, id)).all();
   const stacks = stackRecords(id, db);
   const history = new Map(repositorySyncRecords(db, id).map(row => [row.repositoryId, row]));
   const bulk = new Map(db.select().from(bulkResults)
@@ -26,7 +28,7 @@ export function loadCatalogue(id?: string): CatalogueEntry[] {
     if (repositoryLinks) repositoryLinks.push(link);
     else byRepository.set(link.repo, [link]);
   }
-  return rows.map((row) => {
+  return rows.map(({ repository: row, organization }) => {
     const linked = byRepository.get(row.id) ?? [];
     const sync = history.get(row.id);
     const bulkResult = bulk.get(row.id);
@@ -37,6 +39,8 @@ export function loadCatalogue(id?: string): CatalogueEntry[] {
       linked.every(link => link.access === "unavailable") ? "review" : "unconfirmed";
     return {
       ...row,
+      favorite: organization?.favorite ?? false,
+      personalTags: organization?.personalTags ?? [],
       ...effectiveStack(stacks.detected.get(row.id), stacks.overrides.get(row.id)),
       access,
       syncStatus: latest?.status ?? "never",

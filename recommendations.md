@@ -1,6 +1,6 @@
 # GitHub Repository Manager recommendations
 
-The catalogue now includes sync and local data recovery, plus Windows and Ubuntu release checks. Saved views and personal organization remain possible next steps.
+The catalogue now includes sync and local data recovery, Windows and Ubuntu release checks, and tools for organizing repositories.
 
 ## 1. Surface sync and connection problems
 
@@ -42,11 +42,19 @@ Clean copies passed the release suite on Windows and Ubuntu 26.04 under WSL, wit
 
 ## 5. Add organization features as the catalogue grows
 
-- **Saved views and favorites.** Let users name a filtered view and pin frequently used repositories. Reuse the existing URL filters so a saved view opens the same result set and can be bookmarked.
-- **Personal tags.** Add local tags such as `client-work` and `follow-up` for organization beyond technology. Keep them editable offline and retain them through repository renames and sync.
-- **Pagination for large catalogues.** The current page loads and filters the full catalogue. Measure first with representative volumes, then add server-side pagination with stable ordering if catalogue or bulk-result rendering becomes slow. Preserve filters, grouping, and back-button behavior.
+- **Implemented.** Save a named view from the applied filters, sort, and grouping. Saved links can be bookmarked. Favorites pin frequent repositories first and have their own view.
+- **Implemented.** Personal tags are editable offline in each repository's Overview. Search and filter by personal tag independently of detected stack. Favorites and tags are stored by local repository ID and survive GitHub renames and sync.
+- **Implemented.** The catalogue and bulk report each render up to 50 rows per page. Page links preserve filters, grouping, and the other list's position. Visible retries use the current catalogue page, and the bulk retry action still covers the full report.
 
-See [the catalogue loader](src/server/catalogue.ts) and [the catalogue browser tests](e2e/catalogue.spec.ts).
+On a local Windows production build, each synthetic catalogue contained the same number of repositories and bulk results. The table shows the median of three measured loads after a warm-up.
+
+| Repositories and bulk results each | Load before | Load after | Initial HTML before | Initial HTML after |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 118 ms | 91 ms | 420 KB | 334 KB |
+| 1,000 | 433 ms | 97 ms | 3.73 MB | 334 KB |
+| 5,000 | 3.13 s | 0.18 s | 18.48 MB | 334 KB |
+
+At 5,000 rows, the bulk status response dropped from 875 KB to 9.4 KB. [Catalogue loader](src/server/catalogue.ts) · [Organization browser tests](e2e/catalogue-organization.spec.ts)
 
 ## Review scope
 

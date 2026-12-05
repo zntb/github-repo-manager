@@ -52,7 +52,9 @@ export interface BulkRun {
 
 export interface BulkState {
   run: BulkRun | null;
-  summary: Array<SyncOutcome & { fullName: string }>;
+  summary: Array<SyncOutcome & { fullName: string; linked: boolean }>;
+  report: { page: number; pages: number };
+  hasIncomplete: boolean;
 }
 
 export const syncLabels: Record<SyncStatus, string> = {

@@ -140,6 +140,12 @@ The **Bulk sync** panel shows saved progress across tabs. If the server stops or
 
 Stack detection scans the commit SHA shown in Stack. It checks the root plus up to three child projects under `apps` and `packages`, in that directory order and with names sorted inside each directory. It considers at most 18 evidence files and 256 KiB of evidence per scan, with a 48 KiB per-file limit and at most 22 evidence requests before transport retries. Framework signals rank ahead of general language signals. For ties, the fixed order is Next.js, Laravel, React, Solidity, Rust, Go, Python, TypeScript, JavaScript, and PHP. GitHub’s current language inventory can provide lower-confidence signals when manifests and markers yield no tags. Manual overrides take precedence and survive sync.
 
+## Catalogue organization
+
+Select a repository's star to pin it ahead of unstarred results. Use **Favorites** for a favorites-only view. In a repository's Overview, add or remove **Personal tags**, then use the catalogue's **Personal tag** filter or search to find matching repositories. Favorites and personal tags work offline and stay attached through GitHub renames and sync.
+
+Apply the filters you want, open **Saved views**, and choose **Save current view** after entering a name. The saved link opens the same filters, sort, and grouping at the first page. Catalogue and bulk results each show up to 50 entries per page. **Retry visible incomplete syncs** uses the current catalogue page. **Retry incomplete syncs** in the bulk panel covers all incomplete linked repositories in the report.
+
 ## Verification
 
 The [Release checks workflow](.github/workflows/release-checks.yml) runs a clean install and the same app checks on Windows and Ubuntu. Each job identifies its operating system and reports failures at the step that found them. To run the checks locally, install Chromium. On Linux, add `--with-deps` to install browser system dependencies too. [Playwright CI setup](https://playwright.dev/docs/ci)

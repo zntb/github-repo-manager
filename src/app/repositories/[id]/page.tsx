@@ -16,6 +16,7 @@ import { RepositoryCredentials } from "./credentials";
 import { RepositorySetup } from "./setup";
 import { RepositoryStack } from "./stack";
 import { SyncRepository } from "./sync";
+import { PersonalTags } from "./personal-tags";
 import { DatabaseFailure } from "../../recovery/database-failure";
 
 function LocalDate({ value, fallback = "Unavailable" }: { value?: string | null; fallback?: string }) {
@@ -81,6 +82,7 @@ export default async function RepositoryPage({ params, searchParams }: {
         </dl>
       </section>
       <SyncRepository repositoryId={id} enabled={links.length > 0} latest={repository.latestSync} />
+      <PersonalTags id={id} tags={repository.personalTags} />
       <RepositoryCredentials repositoryId={id} links={links} accessReviewUrl={reviewAccess ? repository.webUrl : undefined} />
       <RemoveRepository repositoryId={id} fullName={repository.fullName} />
       </>}

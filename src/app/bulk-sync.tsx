@@ -9,6 +9,8 @@ import { isAmbiguousAccess, syncLabels, type BulkState } from "@/lib/sync";
 import { LocalApiError, localApi } from "./client-http";
 import { PostForm } from "./post-form";
 import { SyncRecovery } from "./sync-recovery";
+import { Pagination } from "./pagination";
+import { catalogueHref } from "@/lib/catalogue";
 
 const pauseMessages = {
   "vault-locked": "Unlock the vault, then resume the pending work.",
@@ -16,11 +18,14 @@ const pauseMessages = {
   "local-error": "A local error interrupted the run. Resume to try the pending work again.",
 };
 
-export function BulkSync({ hasConnections, linked, initial, visibleRetries, children }: {
+export function BulkSync({ hasConnections, hasLinked, initial, visibleRetries, query, cataloguePage, reportPage, children }: {
   hasConnections: boolean;
-  linked: string[];
+  hasLinked: boolean;
   initial: BulkState;
   visibleRetries: string[];
+  query: string;
+  cataloguePage: number;
+  reportPage: number;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -36,9 +41,7 @@ export function BulkSync({ hasConnections, linked, initial, visibleRetries, chil
   const lastRefresh = useRef(initial.run);
   const panel = useRef<HTMLElement>(null);
   const visibleFeedback = useRef<HTMLDivElement>(null);
-  const linkedIds = new Set(linked);
-  const retries = summary.filter(item => item.status !== "complete" && linkedIds.has(item.repositoryId))
-    .map(item => item.repositoryId);
+  const endpoint = reportPage > 1 ? `/api/sync?report=${reportPage}` : "/api/sync";
 
   useEffect(() => {
     if (!shouldWatch || pending) return;
@@ -46,7 +49,7 @@ export function BulkSync({ hasConnections, linked, initial, visibleRetries, chil
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
       try {
-        const updated = await localApi<BulkState>("/api/sync");
+        const updated = await localApi<BulkState>(endpoint);
         if (!stopped) setBulk(updated);
       } catch {
         // Retry the status request when the local server is reachable again.
@@ -56,7 +59,7 @@ export function BulkSync({ hasConnections, linked, initial, visibleRetries, chil
     }
     timer = setTimeout(poll, running ? 450 : 1800);
     return () => { stopped = true; clearTimeout(timer); };
-  }, [pending, running, shouldWatch]);
+  }, [endpoint, pending, running, shouldWatch]);
 
   useEffect(() => {
     const previous = lastRefresh.current;
@@ -64,12 +67,12 @@ export function BulkSync({ hasConnections, linked, initial, visibleRetries, chil
     if (run && run.status !== "running" && (previous?.id !== run.id || previous.status !== run.status)) router.refresh();
   }, [router, run]);
 
-  async function submit(action: "bulk" | "connections" | "resume" | "cancel", ids?: string[], scoped = false) {
+  async function submit(action: "bulk" | "connections" | "resume" | "cancel" | "retry", ids?: string[], scoped = false) {
     (scoped ? visibleFeedback : panel).current?.focus();
     setPending(true);
     setError(undefined);
     try {
-      const updated = await localApi<BulkState>("/api/sync", {
+      const updated = await localApi<BulkState>(endpoint, {
         action, ids, visible: scoped || undefined, runId: action === "cancel" || action === "resume" ? run?.id : undefined,
       });
       setBulk(updated);
@@ -112,7 +115,7 @@ export function BulkSync({ hasConnections, linked, initial, visibleRetries, chil
     <section ref={panel} className="panel bulk-panel" aria-labelledby="bulk-heading" tabIndex={0}>
       <div className="section-heading">
         <h2 id="bulk-heading">Bulk sync</h2>
-        {linked.length > 0 && <PostForm className="inline-actions" onSubmit={(event) => {
+        {hasLinked && <PostForm className="inline-actions" onSubmit={(event) => {
           event.preventDefault();
           void submit("bulk");
         }}>
@@ -158,13 +161,14 @@ export function BulkSync({ hasConnections, linked, initial, visibleRetries, chil
           {summary.map(result => <li key={result.repositoryId}>
             <Link href={`/repositories/${encodeURIComponent(result.repositoryId)}`}>{result.fullName}</Link>
             <strong>{syncLabels[result.status]}</strong><span>{result.message}</span>
-            {isAmbiguousAccess(result.failureCode) && linkedIds.has(result.repositoryId) &&
+            {isAmbiguousAccess(result.failureCode) && result.linked &&
               <SyncRecovery failure={result} repositoryId={result.repositoryId} />}
           </li>)}
         </ul>
-        {retries.length > 0 && <PostForm onSubmit={(event) => {
+        <Pagination window={bulk.report} label="Bulk sync result pages" href={page => `${catalogueHref(query, cataloguePage, page)}#bulk-heading`} />
+        {bulk.hasIncomplete && <PostForm onSubmit={(event) => {
           event.preventDefault();
-          void submit("bulk", retries);
+          void submit("retry");
         }}><Button type="submit" variant="outline" disabled={pending || active}>Retry incomplete syncs</Button></PostForm>}
       </>}
     </section>

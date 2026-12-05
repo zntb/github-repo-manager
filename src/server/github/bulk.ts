@@ -1,7 +1,8 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, isNull, notInArray } from "drizzle-orm";
+import { and, count, eq, exists, inArray, isNull, ne, notInArray } from "drizzle-orm";
 import type { BulkItemResult, BulkMode, BulkPauseReason, BulkState, SyncOutcome } from "../../lib/sync";
+import { pageWindow } from "../../lib/pagination";
 import type { AppDatabase, AppTransaction } from "../db";
 import { bulkItems, bulkResults, bulkRuns, credentials, repositories, repositoryCredentials } from "../db/schema";
 import { RequestError } from "../http";
@@ -35,20 +36,28 @@ function recoverRun(tx: AppTransaction) {
   }).where(eq(bulkRuns.id, run.id)).returning().get();
 }
 
-export function bulkState(db: AppDatabase): BulkState {
+export function bulkState(db: AppDatabase, reportPage = 1): BulkState {
   const current = db.select().from(bulkRuns).get();
   if (current?.status === "running" && !runnerAlive(current)) {
     db.transaction(recoverRun, { behavior: "immediate" });
   }
   return db.transaction((tx) => {
     const run = tx.select().from(bulkRuns).get();
+    const total = tx.select({ total: count() }).from(bulkResults).get()!.total;
+    const { page, pages, size, offset } = pageWindow(reportPage, total);
+    const linked = exists(tx.select({ id: repositoryCredentials.repositoryId }).from(repositoryCredentials)
+      .where(eq(repositoryCredentials.repositoryId, bulkResults.repositoryId)));
+    const hasIncomplete = Boolean(tx.select({ id: bulkResults.repositoryId }).from(bulkResults)
+      .where(and(ne(bulkResults.status, "complete"), linked)).limit(1).get());
     const summary = tx.select({
       repositoryId: bulkResults.repositoryId, status: bulkResults.status, message: bulkResults.message,
       failureCode: bulkResults.failureCode, retryAt: bulkResults.retryAt,
       attemptedAt: bulkResults.attemptedAt, fullName: repositories.fullName,
+      linked: linked.mapWith(Boolean),
     }).from(bulkResults).innerJoin(repositories, eq(repositories.id, bulkResults.repositoryId))
-      .orderBy(bulkResults.position, repositories.fullName, repositories.id).all();
-    if (!run) return { run: null, summary };
+      .orderBy(bulkResults.position, repositories.fullName, repositories.id).limit(size).offset(offset).all();
+    const report = { page, pages };
+    if (!run) return { run: null, summary, report, hasIncomplete };
     const items = tx.select().from(bulkItems).where(eq(bulkItems.runId, run.id)).orderBy(bulkItems.position).all();
     const repos = items.filter(item => item.kind === "repository");
     const connections = items.filter(item => item.kind === "connection");
@@ -62,6 +71,8 @@ export function bulkState(db: AppDatabase): BulkState {
     const activeItems = run.phase === "discovery" ? connections : repos;
     return {
       summary,
+      report,
+      hasIncomplete,
       run: {
         id: run.id, mode: run.mode, status: run.status, phase: run.phase,
         cancelRequested: run.cancelRequested, pauseReason: run.pauseReason,
@@ -82,14 +93,16 @@ function enqueue(tx: AppTransaction, runId: string, kind: Item["kind"], targets:
   }
 }
 
-function selectRepositories(tx: AppTransaction, requested?: string[]) {
+function selectRepositories(tx: AppTransaction, requested?: string[] | "incomplete") {
+  const ids = requested === "incomplete" ? tx.select({ id: bulkResults.repositoryId }).from(bulkResults)
+    .where(ne(bulkResults.status, "complete")) : requested;
   return tx.selectDistinct({ id: repositories.id, label: repositories.fullName }).from(repositories)
     .innerJoin(repositoryCredentials, eq(repositoryCredentials.repositoryId, repositories.id))
-    .where(requested ? inArray(repositories.id, requested) : undefined)
+    .where(ids ? inArray(repositories.id, ids) : undefined)
     .orderBy(repositories.fullName, repositories.id).all();
 }
 
-export function startBulk(db: AppDatabase, mode: BulkMode, requested?: string[]) {
+export function startBulk(db: AppDatabase, mode: BulkMode, requested?: string[] | "incomplete") {
   const id = randomUUID();
   db.transaction((tx) => {
     const previous = recoverRun(tx);

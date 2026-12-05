@@ -68,6 +68,19 @@ export const repositories = sqliteTable("repository", {
   check("repository_visibility", sql`${table.visibility} in ('public', 'private', 'internal')`),
 ]);
 
+export const catalogueViews = sqliteTable("catalogue_view", {
+  id: text().primaryKey().notNull(),
+  name: text().notNull(),
+  nameKey: text("name_key").notNull().unique(),
+  query: text().notNull(),
+});
+
+export const repositoryOrganization = sqliteTable("repository_organization", {
+  repositoryId: text("repository_id").primaryKey().notNull().references(() => repositories.id, { onDelete: "cascade" }),
+  favorite: integer({ mode: "boolean" }).notNull().default(false),
+  personalTags: text("personal_tags", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
+}, (table) => [check("repository_favorite", sql`${table.favorite} in (0, 1)`)]);
+
 export const repositoryCredentials = sqliteTable("repository_credential", {
   repositoryId: text("repository_id").notNull().references(() => repositories.id, { onDelete: "cascade" }),
   credentialId: text("credential_id").notNull().references(() => credentials.id, { onDelete: "cascade" }),

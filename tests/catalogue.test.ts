@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
-import { filterCatalogue, groupCatalogue, readFilters, sortFields, type CatalogueEntry, type SortField } from "../src/lib/catalogue";
+import { catalogueHref, catalogueQuery, filterCatalogue, groupCatalogue, readFilters, sortFields,
+  type CatalogueEntry, type SortField } from "../src/lib/catalogue";
+import { pageWindow, readPage } from "../src/lib/pagination";
 
 function entry(id: string, overrides: Partial<CatalogueEntry> = {}): CatalogueEntry {
   return {
@@ -7,7 +9,7 @@ function entry(id: string, overrides: Partial<CatalogueEntry> = {}): CatalogueEn
     visibility: "private", webUrl: `https://github.com/alpha/${id}`, archived: false, fork: false,
     defaultBranch: "main", githubCreatedAt: "2025-01-01", githubUpdatedAt: "2025-01-01", githubPushedAt: null,
     localEditedAt: null, primary: "Go", tags: ["Go"], access: "observed", syncStatus: "never",
-    lastCompleteSyncAt: null, accounts: [{ id: "local", login: "alpha" }], ...overrides,
+    lastCompleteSyncAt: null, favorite: false, personalTags: [], accounts: [{ id: "local", login: "alpha" }], ...overrides,
   };
 }
 
@@ -33,6 +35,35 @@ test("combines local search and filters and groups by the effective stack", () =
   const found = filterCatalogue(rows, readFilters({ search: "SERVICE", owner: "alpha", visibility: "private", stack: "Go", account: "local" }));
   expect([...groupCatalogue(found)].map(([stack, values]) => [stack, values.map(value => value.id)]))
     .toEqual([["Go", ["go"]], ["Rust", ["rust"]]]);
+});
+
+test("pins favorites while keeping sort order and filters on personal tags independently of stack", () => {
+  const rows = [
+    entry("a", { name: "First", tags: ["Go"], personalTags: ["follow-up"] }),
+    entry("b", { name: "Middle", favorite: true, personalTags: ["follow-up"] }),
+    entry("c", { name: "Last", favorite: true, tags: ["Go"] }),
+  ];
+  const ids = (params: Parameters<typeof readFilters>[0]) => filterCatalogue(rows, readFilters(params)).map(row => row.id);
+  expect(ids({})).toEqual(["c", "b", "a"]);
+  expect(ids({ direction: "desc" })).toEqual(["b", "c", "a"]);
+  expect(ids({ tag: "FOLLOW-UP", favorites: "true" })).toEqual(["b"]);
+  expect(ids({ search: "follow-up" })).toEqual(["b", "a"]);
+  expect(ids({ stack: "follow-up" })).toEqual([]);
+});
+
+test("saved filters round-trip through a bookmark and page bounds are stable", () => {
+  const filters = readFilters({ search: "a & b", tag: "Client Work", favorites: "true", view: "attention",
+    group: "true", direction: "desc", sort: "modified", page: "4", report: "5" });
+  const query = catalogueQuery(filters);
+  const href = catalogueHref(query, 2, 3);
+  const params = new URL(href, "http://127.0.0.1").searchParams;
+  expect(readFilters(Object.fromEntries(params))).toEqual(filters);
+  expect(params.get("page")).toBe("2");
+  expect(params.get("report")).toBe("3");
+  expect(query).not.toContain("page=");
+  expect(query).not.toContain("report=");
+  expect(pageWindow(readPage("999"), 101)).toEqual({ page: 3, pages: 3, offset: 100, size: 50 });
+  expect(pageWindow(readPage(["2", "3"]), 0)).toEqual({ page: 1, pages: 1, offset: 0, size: 50 });
 });
 
 test("combines operational filters and measures freshness from the last complete sync", () => {
