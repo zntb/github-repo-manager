@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { catalogueAccessLabels } from "@/lib/catalogue";
 import { loadCatalogue } from "@/server/catalogue";
 import { database } from "@/server/db";
 import { linkedCredentials } from "@/server/github/credentials";
@@ -59,7 +60,7 @@ export default async function RepositoryPage({ params, searchParams }: {
         {repository.description && <p>{repository.description}</p>}
         <dl className="facts">
           <div><dt>Visibility</dt><dd>{repository.visibility}{repository.archived ? " · archived" : ""}{repository.fork ? " · fork" : ""}</dd></div>
-          <div><dt>GitHub access</dt><dd>{repository.access}</dd></div>
+          <div><dt>GitHub access</dt><dd>{catalogueAccessLabels[repository.access]}</dd></div>
           <div><dt>Default branch</dt><dd>{repository.defaultBranch || "Unavailable"}</dd></div>
           <div><dt>Created on GitHub</dt><dd><LocalDate value={repository.githubCreatedAt} /></dd></div>
           <div><dt>Modified on GitHub</dt><dd><LocalDate value={repository.githubUpdatedAt} /></dd></div>

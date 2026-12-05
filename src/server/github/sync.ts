@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, count, desc, eq } from "drizzle-orm";
 import type { RemoteRepository } from "../../lib/repository";
 import type { Detection } from "../../lib/stack";
-import type { CommitSnapshot, SyncOutcome, SyncStatus } from "../../lib/sync";
+import { accessReviewMessage, type CommitSnapshot, type SyncOutcome, type SyncStatus } from "../../lib/sync";
 import { type AppDatabase } from "../db";
 import { credentials, detections, repositories, repositoryCredentials, syncRecords, validators } from "../db/schema";
 import { RequestError } from "../http";
@@ -113,7 +113,7 @@ function writeSnapshots(db: AppDatabase, initial: RemoteRepository & { id: strin
     const needsReview = status === "failed" && unavailable > 0 && unavailable === tx.select({ total: count() })
       .from(repositoryCredentials).where(eq(repositoryCredentials.repositoryId, repositoryId)).get()?.total;
     const message = complete ? staged.commit === null ? "GitHub confirmed the repository is empty." : "Repository refreshed." :
-      needsReview ? "Review needed. GitHub could not confirm access or availability with any linked credential." :
+      needsReview ? accessReviewMessage :
       staged?.scanPartialReason ? `Stack scan was partial. ${staged.scanPartialReason}` :
         staged?.error?.message ?? "No GitHub credentials are linked.";
     if (staged?.metadata) tx.update(repositories).set(staged.metadata).where(eq(repositories.id, repositoryId)).run();

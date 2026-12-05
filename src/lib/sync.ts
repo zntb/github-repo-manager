@@ -24,3 +24,5 @@ export interface ConnectionSyncResult {
 export const syncLabels: Record<SyncStatus, string> = {
   complete: "Complete", partial: "Partial", failed: "Failed", deferred: "Deferred",
 };
+
+export const accessReviewMessage = "Review needed. GitHub could not confirm access or availability with any linked credential.";

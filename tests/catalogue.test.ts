@@ -6,8 +6,8 @@ function entry(id: string, overrides: Partial<CatalogueEntry> = {}): CatalogueEn
     id, nodeId: id, name: "same", fullName: `alpha/${id}`, owner: "alpha", description: null,
     visibility: "private", webUrl: `https://github.com/alpha/${id}`, archived: false, fork: false,
     defaultBranch: "main", githubCreatedAt: "2025-01-01", githubUpdatedAt: "2025-01-01", githubPushedAt: null,
-    localEditedAt: null, primary: "Go", tags: ["Go"], access: "Local only", syncStatus: "Never synced",
-    accounts: [{ id: "local", login: "alpha" }], ...overrides,
+    localEditedAt: null, primary: "Go", tags: ["Go"], access: "observed", syncStatus: "never",
+    lastCompleteSyncAt: null, accounts: [{ id: "local", login: "alpha" }], ...overrides,
   };
 }
 
@@ -33,4 +33,30 @@ test("combines local search and filters and groups by the effective stack", () =
   const found = filterCatalogue(rows, readFilters({ search: "SERVICE", owner: "alpha", visibility: "private", stack: "Go", account: "local" }));
   expect([...groupCatalogue(found)].map(([stack, values]) => [stack, values.map(value => value.id)]))
     .toEqual([["Go", ["go"]], ["Rust", ["rust"]]]);
+});
+
+test("combines operational filters and measures freshness from the last complete sync", () => {
+  const now = Date.parse("2026-12-05T12:00:00Z");
+  const rows = [
+    entry("recent", { syncStatus: "partial", lastCompleteSyncAt: "2026-11-28T12:00:00Z" }),
+    entry("stale", { syncStatus: "partial", lastCompleteSyncAt: "2026-11-28T11:59:59Z" }),
+    entry("never", { syncStatus: "partial", access: "unconfirmed" }),
+    entry("local", { syncStatus: "failed", access: "local", accounts: [] }),
+    entry("review", { access: "review", syncStatus: "failed" }),
+    entry("deferred", { syncStatus: "deferred" }),
+    entry("complete", { syncStatus: "complete", lastCompleteSyncAt: "2026-12-05T10:00:00Z" }),
+    entry("new"),
+    entry("failed", { syncStatus: "failed", access: "unconfirmed" }),
+  ];
+  const ids = (params: Parameters<typeof readFilters>[0]) =>
+    filterCatalogue(rows, readFilters(params), now).map(row => row.id);
+  expect(ids({ view: "attention" })).toEqual(["deferred", "failed", "never", "recent", "review", "stale"]);
+  expect(ids({ view: "attention", sync: "partial", access: "observed", freshness: "recent" })).toEqual(["recent"]);
+  expect(ids({ sync: "partial", freshness: "stale" })).toEqual(["stale"]);
+  expect(ids({ freshness: "never", access: "review" })).toEqual(["review"]);
+  expect(ids({ access: "local" })).toEqual(["local"]);
+  expect(ids({ view: "attention", access: "local" })).toEqual([]);
+  expect(ids({ sync: "never" })).toEqual(["new"]);
+  expect(readFilters({ sync: "constructor", access: ["observed", "local"], freshness: "yesterday", view: "unknown" }))
+    .toMatchObject({ sync: "", access: "", freshness: "", attention: false });
 });

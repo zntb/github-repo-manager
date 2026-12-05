@@ -2,7 +2,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import Link from "next/link";
-import { filterCatalogue, groupCatalogue, readFilters, sortFields, type CatalogueEntry } from "@/lib/catalogue";
+import { catalogueAccessLabels, catalogueSyncLabels, filterCatalogue, freshnessLabels, groupCatalogue,
+  readFilters, sortFields, type CatalogueEntry } from "@/lib/catalogue";
 import { loadCatalogue } from "@/server/catalogue";
 import { database } from "@/server/db";
 import { credentials } from "@/server/db/schema";
@@ -25,8 +26,8 @@ function RepositoryList({ entries }: { entries: CatalogueEntry[] }) {
             <th scope="row" role="rowheader"><Link href={`/repositories/${encodeURIComponent(entry.id)}`}>{entry.fullName}</Link></th>
             <TableCell role="cell"><span className="mobile-field" aria-hidden="true">Stack</span>{entry.primary}{entry.tags.length > 0 && <span className="table-tags">{entry.tags.join(", ")}</span>}</TableCell>
             <TableCell role="cell"><span className="mobile-field" aria-hidden="true">Visibility</span><Badge variant="outline">{entry.visibility}</Badge></TableCell>
-            <TableCell role="cell"><span className="mobile-field" aria-hidden="true">GitHub access</span>{entry.access}</TableCell>
-            <TableCell role="cell"><span className="mobile-field" aria-hidden="true">Sync</span><Badge variant={entry.syncStatus === "Complete" ? "default" : "secondary"}>{entry.syncStatus}</Badge></TableCell>
+            <TableCell role="cell"><span className="mobile-field" aria-hidden="true">GitHub access</span>{catalogueAccessLabels[entry.access]}</TableCell>
+            <TableCell role="cell"><span className="mobile-field" aria-hidden="true">Sync</span><Badge variant={entry.syncStatus === "complete" ? "default" : "secondary"}>{catalogueSyncLabels[entry.syncStatus]}</Badge></TableCell>
           </TableRow>
         ))}
       </TableBody>
@@ -42,6 +43,7 @@ export default async function CataloguePage({ searchParams }: {
   const hasConnections = Boolean(db.select({ id: credentials.id }).from(credentials).limit(1).get());
   const catalogue = loadCatalogue();
   const entries = filterCatalogue(catalogue, filters);
+  const viewHref = filters.attention ? "/?view=attention" : "/";
   const accounts = new Map(catalogue.flatMap(entry => entry.accounts.map(account => [account.id, account.login] as const)));
   const owners = [...new Set(catalogue.map(entry => entry.owner))].sort();
   const stacks = [...new Set(catalogue.flatMap(entry => [entry.primary, ...entry.tags]))].sort();
@@ -67,7 +69,12 @@ export default async function CataloguePage({ searchParams }: {
         </section>
       ) : (
         <>
-          <form action="/" method="get" className="catalogue-filters" aria-label="Filter repositories">
+          <nav className="detail-nav" aria-label="Catalogue views">
+            <Link href="/" aria-current={!filters.attention ? "page" : undefined}>All repositories</Link>
+            <Link href="/?view=attention" aria-current={filters.attention ? "page" : undefined}>Needs attention</Link>
+          </nav>
+          <form key={JSON.stringify(filters)} action="/" method="get" className="catalogue-filters" aria-label="Filter repositories">
+            {filters.attention && <input type="hidden" name="view" value="attention" />}
             <FieldGroup className="filter-fields">
             <Field className="search-field"><label htmlFor="catalogue-search">Search</label><Input id="catalogue-search" name="search" defaultValue={filters.search} placeholder="Repository or stack" maxLength={256} /></Field>
             <label>Account <NativeSelect name="account" defaultValue={filters.account}><option value="">All accounts</option>
@@ -82,6 +89,15 @@ export default async function CataloguePage({ searchParams }: {
             <label>Stack <NativeSelect name="stack" defaultValue={filters.stack}><option value="">All stacks</option>
               {stacks.map(value => <option key={value}>{value}</option>)}
             </NativeSelect></label>
+            <label>Sync status <NativeSelect name="sync" defaultValue={filters.sync}><option value="">All statuses</option>
+              {Object.entries(catalogueSyncLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </NativeSelect></label>
+            <label>GitHub access <NativeSelect name="access" defaultValue={filters.access}><option value="">All access states</option>
+              {Object.entries(catalogueAccessLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </NativeSelect></label>
+            <label>Last complete sync <NativeSelect name="freshness" defaultValue={filters.freshness}><option value="">Any time</option>
+              {Object.entries(freshnessLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </NativeSelect></label>
             <label>Sort by <NativeSelect name="sort" defaultValue={filters.sort}>
               {Object.entries(sortFields).map(([field, label]) => <option key={field} value={field}>{label}</option>)}
             </NativeSelect></label>
@@ -90,11 +106,13 @@ export default async function CataloguePage({ searchParams }: {
             </NativeSelect></label>
             </FieldGroup>
             <div className="filter-actions"><label className="inline-label"><input name="group" type="checkbox" value="true" defaultChecked={filters.group} /> Group by primary stack</label>
-              <div className="inline-actions"><Link href="/" data-slot="button" className={buttonVariants({ variant: "ghost" })}>Clear</Link><Button type="submit"><Search data-icon="inline-start" />Apply</Button></div>
+              <div className="inline-actions"><Link href={viewHref} data-slot="button" className={buttonVariants({ variant: "ghost" })}>Clear</Link><Button type="submit"><Search data-icon="inline-start" />Apply</Button></div>
             </div>
           </form>
           <p className="result-count" role="status">{entries.length} of {catalogue.length} {catalogue.length === 1 ? "repository" : "repositories"}</p>
-          {entries.length === 0 ? <Empty className="empty"><EmptyDescription>No repositories match these filters.</EmptyDescription></Empty> : filters.group ? (
+          {entries.length === 0 ? <Empty className="empty"><EmptyDescription>{filters.attention
+            ? "No repositories needing attention match these filters."
+            : "No repositories match these filters."}</EmptyDescription></Empty> : filters.group ? (
             [...groupCatalogue(entries)].map(([stack, rows]) => (
               <section className="table-wrap" aria-label={stack} key={stack}><h2>{stack}</h2><RepositoryList entries={rows} /></section>
             ))

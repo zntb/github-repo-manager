@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { fixtureCredential, fixtureImport, fixturePassphrase, fixturePost, githubState } from "./data";
+import { fixtureCredential, fixtureImport, fixturePassphrase, fixturePost, githubState, seedRepository } from "./data";
 import { test } from "./setup";
 
 test("shows bulk outcomes, defers rate-limited work, and retries incomplete results after restart", async ({ app, page }) => {
@@ -22,6 +22,27 @@ test("shows bulk outcomes, defers rate-limited work, and retries incomplete resu
   await expect(row("alpha/core")).toContainText("Complete");
   await expect(row("alpha/extra")).toContainText("Deferred");
   await expect(row("beta/public")).toContainText("Partial");
+
+  seedRepository(app.path, { id: "local", name: "local" });
+  const catalogue = page.getByRole("table", { name: "Repositories" });
+  const views = page.getByRole("navigation", { name: "Catalogue views" });
+  const filters = page.getByRole("form", { name: "Filter repositories" });
+  await views.getByRole("link", { name: "Needs attention" }).click();
+  await expect(catalogue.getByRole("rowheader")).toHaveText(["alpha/extra", "beta/public"]);
+  await expect(views.getByRole("link", { name: "Needs attention" })).toHaveAttribute("aria-current", "page");
+  await filters.getByLabel("Sync status").selectOption("partial");
+  await filters.getByLabel("Last complete sync").selectOption("never");
+  await filters.getByRole("button", { name: "Apply" }).click();
+  await expect(catalogue.getByRole("rowheader")).toHaveText(["beta/public"]);
+  await page.reload();
+  await expect(filters.getByLabel("Sync status")).toHaveValue("partial");
+  await expect(filters.getByLabel("Last complete sync")).toHaveValue("never");
+  await filters.getByRole("link", { name: "Clear" }).click();
+  await expect(catalogue.getByRole("rowheader")).toHaveText(["alpha/extra", "beta/public"]);
+  await views.getByRole("link", { name: "All repositories" }).click();
+  await filters.getByLabel("GitHub access").selectOption("local");
+  await filters.getByRole("button", { name: "Apply" }).click();
+  await expect(catalogue.getByRole("rowheader")).toHaveText(["alpha/local"]);
 
   await page.setViewportSize({ width: 400, height: 500 });
   await summary.focus();
@@ -64,4 +85,11 @@ test("discovers all connected accounts from an empty catalogue and flags unavail
   await expect(bulk.getByRole("listitem").filter({ hasText: "alpha/extra" }))
     .toContainText("Review needed. GitHub could not confirm access or availability with any linked credential.");
   await expect(catalogue.getByRole("link", { name: "alpha/extra" })).toBeVisible();
+  await page.getByRole("link", { name: "Needs attention" }).click();
+  const filters = page.getByRole("form", { name: "Filter repositories" });
+  await filters.getByLabel("GitHub access").selectOption("review");
+  await filters.getByLabel("Last complete sync").selectOption("recent");
+  await filters.getByRole("button", { name: "Apply" }).click();
+  await expect(catalogue.getByRole("rowheader")).toHaveText(["alpha/extra"]);
+  await expect(catalogue.getByRole("cell", { name: "Review needed" })).toBeVisible();
 });
