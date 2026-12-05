@@ -14,5 +14,8 @@ try {
   }
 } catch (error) {
   console.error(error instanceof Error ? error.message : "The SQLite operation failed.");
+  if (action === "restore" && file) {
+    console.error("Keep the existing catalogue. Select a verified backup and a new database path before retrying restore.");
+  }
   process.exitCode = 1;
 }

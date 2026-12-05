@@ -197,3 +197,9 @@ export const bulkItems = sqliteTable("bulk_sync_item", {
   primaryKey({ columns: [table.runId, table.kind, table.targetId] }),
   index("bulk_pending_item").on(table.runId, table.kind, table.position).where(sql`${table.result} is null`),
 ]);
+
+export const latestBackup = sqliteTable("latest_backup", {
+  id: integer().primaryKey(),
+  path: text().notNull(),
+  verifiedAt: text("verified_at"),
+});

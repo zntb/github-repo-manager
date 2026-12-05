@@ -142,7 +142,7 @@ label { font-size: .9rem; font-weight: 550; }
   body { display: block; }
   .masthead { position: static; height: auto; padding: .8rem 1rem .65rem; }
   .brand { margin: 0 0 .65rem; }
-  .workspace-nav { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .workspace-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .workspace-nav a { justify-content: center; padding-inline: .35rem; }
 }
 @media (max-width: 43rem) {
@@ -158,6 +158,7 @@ label { font-size: .9rem; font-weight: 550; }
   [data-slot="native-select-icon"] { right: .45rem; }
 }
 @media (max-width: 31rem) {
+  .workspace-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .workspace { padding-inline: 1rem; }
   .workspace-nav a { flex-direction: column; gap: .25rem; font-size: .75rem; }
   .page-heading > [data-slot="button"] { width: 100%; }

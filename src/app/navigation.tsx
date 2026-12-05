@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, Download, KeyRound, ShieldCheck } from "lucide-react";
+import { BookOpen, Download, HardDrive, KeyRound, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -9,6 +9,7 @@ const destinations = [
   { href: "/import", label: "Import", icon: Download },
   { href: "/connections", label: "Connections", icon: KeyRound },
   { href: "/vault", label: "Vault", icon: ShieldCheck },
+  { href: "/recovery", label: "Recovery", icon: HardDrive },
 ];
 
 export function Navigation() {

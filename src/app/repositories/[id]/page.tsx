@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { catalogueAccessLabels } from "@/lib/catalogue";
 import { isAmbiguousAccess } from "@/lib/sync";
 import { loadCatalogue } from "@/server/catalogue";
-import { database } from "@/server/db";
+import { openPageDatabase } from "@/server/db";
 import { linkedCredentials } from "@/server/github/credentials";
 import { detectorVersion } from "@/server/github/detector";
 import { repositorySyncRecords } from "@/server/github/sync";
@@ -16,6 +16,7 @@ import { RepositoryCredentials } from "./credentials";
 import { RepositorySetup } from "./setup";
 import { RepositoryStack } from "./stack";
 import { SyncRepository } from "./sync";
+import { DatabaseFailure } from "../../recovery/database-failure";
 
 function LocalDate({ value, fallback = "Unavailable" }: { value?: string | null; fallback?: string }) {
   if (!value) return fallback;
@@ -28,6 +29,8 @@ export default async function RepositoryPage({ params, searchParams }: {
   searchParams: Promise<{ section?: string }>;
 }) {
   await connection();
+  const { db, error } = openPageDatabase();
+  if (error) return <DatabaseFailure error={error} />;
   const { id } = await params;
   const [repository] = loadCatalogue(id);
   if (!repository) notFound();
@@ -35,7 +38,7 @@ export default async function RepositoryPage({ params, searchParams }: {
   const section = requested === "notes" || requested === "setup" || requested === "stack" ? requested : "overview";
   const stacks = section === "stack" ? stackRecords(id) : undefined;
   const detected = stacks?.detected.get(id);
-  const [sync] = repositorySyncRecords(database(), id);
+  const [sync] = repositorySyncRecords(db, id);
   const links = section === "overview" ? linkedCredentials(id) : [];
   const reviewAccess = repository.access === "review" || isAmbiguousAccess(repository.latestSync?.failureCode);
 

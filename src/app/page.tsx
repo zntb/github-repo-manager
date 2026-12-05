@@ -5,11 +5,12 @@ import Link from "next/link";
 import { catalogueAccessLabels, catalogueSyncLabels, filterCatalogue, freshnessLabels, groupCatalogue,
   readFilters, sortFields, type CatalogueEntry } from "@/lib/catalogue";
 import { loadCatalogue } from "@/server/catalogue";
-import { database } from "@/server/db";
+import { openPageDatabase } from "@/server/db";
 import { credentials } from "@/server/db/schema";
 import { bulkState } from "@/server/github/bulk";
 import { BulkSync } from "./bulk-sync";
 import { SyncRecovery } from "./sync-recovery";
+import { DatabaseFailure } from "./recovery/database-failure";
 import { Archive, Download, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -45,7 +46,8 @@ export default async function CataloguePage({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const filters = readFilters(await searchParams);
-  const db = database();
+  const { db, error } = openPageDatabase();
+  if (error) return <DatabaseFailure error={error} />;
   const hasConnections = Boolean(db.select({ id: credentials.id }).from(credentials).limit(1).get());
   const catalogue = loadCatalogue();
   const entries = filterCatalogue(catalogue, filters);

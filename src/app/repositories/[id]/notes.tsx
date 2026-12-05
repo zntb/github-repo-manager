@@ -4,9 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { PostForm } from "../../post-form";
+import { DraftForm } from "../../draft-form";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import type { Note } from "@/lib/notes";
 import { localApi } from "../../client-http";
 
@@ -23,32 +23,29 @@ export function RepositoryNotes({ repositoryId, notes }: { repositoryId: string;
       await localApi("/api/repositories", { ...fields, repositoryId });
       setEditing(undefined);
       router.refresh();
+      return true;
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "The note could not be saved.");
+      return false;
     } finally { setPending(false); }
-  }
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!editing) return;
-    const data = Object.fromEntries(new FormData(event.currentTarget));
-    await mutate({ action: "saveNote", ...data, noteId: editing === "new" ? undefined : editing.id });
   }
 
   return (
     <section className="panel" aria-labelledby="notes-heading">
       <div className="section-heading">
         <h2 id="notes-heading">Notes</h2>
-        <Button type="button" disabled={pending || editing === "new"} onClick={() => setEditing("new")}>Add note</Button>
+        <Button type="button" disabled={pending || Boolean(editing)} onClick={() => setEditing("new")}>Add note</Button>
       </div>
-      {editing && <PostForm className="form-stack note-form" key={editing === "new" ? "new" : editing.id} onSubmit={submit}>
+      {editing && <DraftForm className="form-stack note-form" key={editing === "new" ? "new" : editing.id}
+        initial={{ title: editing === "new" ? "" : editing.title, body: editing === "new" ? "" : editing.body }}
+        save={fields => mutate({ action: "saveNote", ...fields, noteId: editing === "new" ? undefined : editing.id })}>
         <label htmlFor="note-title">Note title</label>
         <Input id="note-title" name="title" defaultValue={editing === "new" ? "" : editing.title} maxLength={160} required />
         <label htmlFor="note-body">Note body</label>
         <Textarea id="note-body" name="body" defaultValue={editing === "new" ? "" : editing.body} rows={6} maxLength={65_536} />
         <div className="inline-actions"><Button type="submit" disabled={pending}>Save note</Button>
           <Button type="button" variant="outline" disabled={pending} onClick={() => setEditing(undefined)}>Cancel</Button></div>
-      </PostForm>}
+      </DraftForm>}
       {message && <Alert><AlertDescription>{message}</AlertDescription></Alert>}
       {notes.length === 0 ? <p>No notes yet.</p> : notes.map(note => (
         <article className="note" key={note.id}>
@@ -56,8 +53,8 @@ export function RepositoryNotes({ repositoryId, notes }: { repositoryId: string;
           <p className="plain-text">{note.body}</p>
           <p className="note-date">Updated <time dateTime={note.updatedAt}>{new Date(note.updatedAt).toLocaleString()}</time></p>
           <div className="inline-actions">
-            <Button type="button" variant="outline" disabled={pending} onClick={() => setEditing(note)}>Edit note</Button>
-            <Button type="button" variant="outline" disabled={pending}
+            <Button type="button" variant="outline" disabled={pending || Boolean(editing)} onClick={() => setEditing(note)}>Edit note</Button>
+            <Button type="button" variant="outline" disabled={pending || Boolean(editing)}
               onClick={() => mutate({ action: "deleteNote", noteId: note.id })}>Delete note</Button>
           </div>
         </article>

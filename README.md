@@ -102,6 +102,8 @@ The vault protects stored values. Clipboard contents, and values on a machine th
 
 ## Backup and restore
 
+Open **Recovery** in the app to see the active database path and the last verified backup made there. **Create backup** saves a checked SQLite snapshot in a sibling folder named after the active database file plus `.backups`. Use **Verify backup** to recheck the latest copy before restoring.
+
 Make a backup after the application has created its SQLite catalogue. The SQLite backup API copies a consistent snapshot while the app is running, including committed data still in WAL. It copies catalogue metadata, notes, setup, and vault ciphertext to one file.
 
 ```text

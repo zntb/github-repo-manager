@@ -1,9 +1,10 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { databasePath, openDatabase } from "../src/server/db";
 import { accounts, bulkResults, repositories, repositoryCredentials, syncRecords } from "../src/server/db/schema";
+import { databaseStartupError } from "../src/server/db/startup-error";
 import { makeHistoricalMigrations } from "./support/migrations";
 
 test("migrations are repeatable and the file uses WAL and enforced relations", () => {
@@ -82,4 +83,33 @@ test("upgrades existing review and vault deferrals to structured failure codes",
       });
     } finally { current.client.close(); }
   } finally { rmSync(directory, { recursive: true, force: true }); }
+});
+
+test("rolls back a failed migration and retains the existing catalogue", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "repo-manager-migration-failure-"));
+  const path = join(directory, "fixture.sqlite3");
+  try {
+    const historical = join(directory, "historical");
+    const broken = join(directory, "broken");
+    await makeHistoricalMigrations(historical, 9);
+    await makeHistoricalMigrations(broken, 10);
+    writeFileSync(join(broken, "0009_backup_status.sql"),
+      "CREATE TABLE partial_migration (id INTEGER);\n--> statement-breakpoint\nINSERT INTO missing_table VALUES (1);");
+    const original = openDatabase(path, historical);
+    try { original.orm.insert(accounts).values({ id: "local", nodeId: "stable", login: "fixture" }).run(); }
+    finally { original.client.close(); }
+    expect(() => openDatabase(path, broken)).toThrow("Catalogue migration could not finish");
+    const repaired = openDatabase(path);
+    try {
+      expect(repaired.orm.select().from(accounts).get()?.login).toBe("fixture");
+      expect(repaired.client.prepare("SELECT name FROM sqlite_master WHERE name = 'partial_migration'").get()).toBeUndefined();
+    } finally { repaired.client.close(); }
+  } finally { rmSync(directory, { recursive: true, force: true }); }
+});
+
+test("reports a wrapped SQLite lock as an actionable startup issue", () => {
+  const cause = Object.assign(new Error("Internal lock detail"), { code: "SQLITE_BUSY" });
+  const error = databaseStartupError(new Error("Migration query failed", { cause }), "catalogue.sqlite3", true);
+  expect(error).toMatchObject({ issue: "locked", message: "Catalogue database is locked" });
+  expect(error.detail).toContain("Close other Repository Manager instances");
 });

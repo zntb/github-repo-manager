@@ -1,5 +1,6 @@
 import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
+import { DatabaseStartupError } from "./db/startup-error";
 
 export class RequestError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
@@ -67,6 +68,7 @@ export function localRoute(action: (request: NextRequest) => Response | Promise<
       return await action(request);
     } catch (error) {
       if (error instanceof RequestError) return json({ error: error.message }, error.status);
+      if (error instanceof DatabaseStartupError) return json({ error: `${error.message}. ${error.detail}` }, 503);
       return json({ error: "The local operation could not be completed." }, 500);
     }
   };

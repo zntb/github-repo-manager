@@ -1,27 +1,36 @@
 import "server-only";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { databasePath } from "./path";
 import * as schema from "./schema";
+import { DatabaseStartupError, databaseStartupError } from "./startup-error";
 
 export { databasePath } from "./path";
 
 export function openDatabase(path: string, migrationsFolder = resolve("drizzle")) {
-  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  const client = new Database(path);
+  let client: Database.Database | undefined;
+  let migrating = false;
   try {
+    if (path !== ":memory:") {
+      mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+      const file = statSync(path, { throwIfNoEntry: false });
+      if (file && (!file.isFile() || (file.mode & 0o222) === 0)) throw new DatabaseStartupError("path", path);
+    }
+    client = new Database(path);
     client.pragma("busy_timeout = 5000");
     client.pragma("foreign_keys = ON");
     client.pragma("journal_mode = WAL");
+    client.exec("BEGIN IMMEDIATE; ROLLBACK;");
     const orm = drizzle(client, { schema });
+    migrating = true;
     migrate(orm, { migrationsFolder });
     return { client, orm };
   } catch (error) {
-    client.close();
-    throw error;
+    client?.close();
+    throw databaseStartupError(error, path, migrating);
   }
 }
 
@@ -35,4 +44,14 @@ const state = globalThis as typeof globalThis & {
 export function database(): AppDatabase {
   state.repositoryManagerDatabase ??= openDatabase(databasePath());
   return state.repositoryManagerDatabase.orm;
+}
+
+export function openPageDatabase() {
+  try { return { db: database() }; }
+  catch (error) {
+    if (error instanceof DatabaseStartupError) {
+      return { error: { title: error.message, detail: error.detail, path: error.path } };
+    }
+    throw error;
+  }
 }

@@ -1,6 +1,6 @@
 # GitHub Repository Manager recommendations
 
-The catalogue now includes a **Needs attention** view, sync filters, recovery actions, and bulk sync that can resume after an interruption. Next, make local failures easier to recover from and add cross-platform release checks.
+The catalogue now includes sync diagnostics and recovery, editable drafts after a failed save, and backup and restore guidance. Next, add cross-platform release checks.
 
 ## 1. Surface sync and connection problems
 
@@ -24,11 +24,11 @@ See [the bulk sync service](src/server/github/bulk.ts), [the sync endpoint](src/
 
 ## 3. Make local failures and recovery easier to handle
 
-- **Add a recovery screen for unexpected page failures.** Offer a retry or a route back to the catalogue. For database startup failures, give the user a specific action for a locked file, an inaccessible path, or a failed migration. Keep the existing database available for recovery.
-- **Preserve edits when a save fails.** Verify that notes and setup metadata remain editable after a rejected request or vault timeout. Add an unsaved-changes indicator where navigation would discard an edit. Keep secret inputs out of browser storage and diagnostic output.
-- **Expose backup status.** Start by showing the active database path and the last verified backup timestamp when available. Add a **Create backup** action using the existing SQLite backup workflow. Keep restore as a stop-and-restore workflow into a new database path, with instructions for opening and checking the restored copy.
+- **Implemented.** Unexpected page failures offer **Try again** and a route back to the catalogue. Startup errors identify a locked file, an inaccessible path, a failed migration, or a damaged catalogue and give a next step.
+- **Implemented.** Notes and setup metadata stay editable after a rejected save. Unsaved fields show an indicator and prompt before following a same-tab app link or unloading the page. Secret fields clear on submission. A vault-expiry message can open the vault in another tab while the metadata draft stays open.
+- **Implemented.** **Recovery** shows the active database path and the last verified managed backup. **Create backup** uses the SQLite backup workflow, and **Verify backup** checks the latest copy for damage. Restore instructions keep the original catalogue and direct recovery into a new path.
 
-**Acceptance check.** Simulate a failed save, a read-only database location, and a damaged backup. Each case gives the user a next step and preserves the existing catalogue. A valid restored copy opens with the passphrase in use when the backup was taken.
+Browser checks exercise a rejected save, vault expiry, a read-only catalogue, and a damaged backup. The restore check opens a valid restored copy and unlocks it with the original passphrase.
 
 See [backup and restore](README.md#backup-and-restore), [the database command](scripts/database.ts), and [the restore browser test](e2e/backup.spec.ts).
 

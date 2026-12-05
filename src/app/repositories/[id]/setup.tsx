@@ -6,11 +6,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { PostForm } from "../../post-form";
+import { DraftForm } from "../../draft-form";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { setupKinds, type EnvironmentVariable, type SetupItem, type SetupProfile } from "@/lib/setup";
-import { localApi, vaultChannelName } from "../../client-http";
+import { LocalApiError, localApi, vaultChannelName } from "../../client-http";
 
 type Fields = Record<string, unknown>;
 type Write = (fields: Fields) => Promise<boolean>;
@@ -22,9 +23,9 @@ function formFields(event: FormEvent<HTMLFormElement>) {
 }
 
 function ItemEditor({ item, write, finish }: { item?: SetupItem; write: Write; finish: () => void }) {
-  return <PostForm className="form-stack note-form" onSubmit={async (event) => {
-    if (await write({ action: "saveItem", ...formFields(event), itemId: item?.id })) finish();
-  }}>
+  return <DraftForm className="form-stack note-form"
+    initial={{ kind: item?.kind ?? "install", label: item?.label ?? "", value: item?.value ?? "" }}
+    save={fields => write({ action: "saveItem", ...fields, itemId: item?.id })} onSaved={finish}>
     <label>Setup item type <NativeSelect name="kind" defaultValue={item?.kind}>
       {Object.entries(setupKinds).map(([kind, label]) => <option value={kind} key={kind}>{label}</option>)}
     </NativeSelect></label>
@@ -32,19 +33,19 @@ function ItemEditor({ item, write, finish }: { item?: SetupItem; write: Write; f
     <label>Command or version <Textarea name="value" required maxLength={8192} defaultValue={item?.value} rows={2} /></label>
     <div className="inline-actions"><Button type="submit">Save setup item</Button>
       <Button type="button" variant="outline" onClick={finish}>Cancel</Button></div>
-  </PostForm>;
+  </DraftForm>;
 }
 
 function VariableEditor({ variable, write, finish }: { variable?: EnvironmentVariable; write: Write; finish: () => void }) {
-  return <PostForm className="form-stack note-form" onSubmit={async (event) => {
-    if (await write({ action: "saveVariable", ...formFields(event), variableId: variable?.id })) finish();
-  }}>
+  return <DraftForm className="form-stack note-form"
+    initial={{ name: variable?.name ?? "", example: variable?.example ?? "" }}
+    save={fields => write({ action: "saveVariable", ...fields, variableId: variable?.id })} onSaved={finish}>
     <label>Variable name <Input name="name" required maxLength={128} defaultValue={variable?.name} /></label>
     <label>Example value <Input name="example" maxLength={8192} defaultValue={variable?.example} /></label>
     <p>Examples are visible placeholders.</p>
     <div className="inline-actions"><Button type="submit">Save variable</Button>
       <Button type="button" variant="outline" onClick={finish}>Cancel</Button></div>
-  </PostForm>;
+  </DraftForm>;
 }
 
 function ProfileCard({ profile, write, readActual, reveal, clearReveal, notify }: {
@@ -63,7 +64,8 @@ function ProfileCard({ profile, write, readActual, reveal, clearReveal, notify }
   return <section className="panel" aria-label={profile.label}>
     <div className="section-heading">
       <h2>{profile.label}</h2>
-      <PostForm className="inline-actions" onSubmit={async (event) => { await save({ action: "saveProfile", ...formFields(event) }); }}>
+      <DraftForm className="inline-actions" initial={{ label: profile.label }}
+        save={fields => save({ action: "saveProfile", ...fields })}>
         <label>Profile name <Input name="label" defaultValue={profile.label} required maxLength={100} /></label>
         <Button type="submit" variant="outline">Rename profile</Button>
         <Button variant="outline" type="button" onClick={() => {
@@ -72,10 +74,10 @@ function ProfileCard({ profile, write, readActual, reveal, clearReveal, notify }
             void save({ action: "deleteProfile" });
           }
         }}>Delete profile</Button>
-      </PostForm>
+      </DraftForm>
     </div>
     <h3>Commands and runtimes</h3>
-    <Button type="button" variant="outline" onClick={() => setEditingItem("new")}>Add setup item</Button>
+    <Button type="button" variant="outline" disabled={Boolean(editingItem)} onClick={() => setEditingItem("new")}>Add setup item</Button>
     {editingItem && <ItemEditor key={editingItem === "new" ? "new" : editingItem.id}
       item={editingItem === "new" ? undefined : editingItem} write={save} finish={() => setEditingItem(undefined)} />}
     {profile.items.length === 0 && <p>No commands or runtime versions saved.</p>}
@@ -87,12 +89,12 @@ function ProfileCard({ profile, write, readActual, reveal, clearReveal, notify }
           try { await navigator.clipboard.writeText(item.value); notify("Command copied."); }
           catch { notify("Clipboard access is unavailable."); }
         }}>Copy command</Button>}
-        <Button variant="outline" type="button" onClick={() => setEditingItem(item)}>Edit setup item</Button>
+        <Button variant="outline" type="button" disabled={Boolean(editingItem)} onClick={() => setEditingItem(item)}>Edit setup item</Button>
         <Button variant="outline" type="button" onClick={() => save({ action: "deleteItem", itemId: item.id })}>Delete setup item</Button>
       </div>
     </article>)}
     <h3>Environment variables</h3>
-    <Button type="button" variant="outline" onClick={() => setEditingVariable("new")}>Add variable</Button>
+    <Button type="button" variant="outline" disabled={Boolean(editingVariable)} onClick={() => setEditingVariable("new")}>Add variable</Button>
     {editingVariable && <VariableEditor key={editingVariable === "new" ? "new" : editingVariable.id}
       variable={editingVariable === "new" ? undefined : editingVariable} write={save} finish={() => setEditingVariable(undefined)} />}
     {profile.variables.length === 0 && <p>No environment variables saved.</p>}
@@ -113,7 +115,7 @@ function ProfileCard({ profile, write, readActual, reveal, clearReveal, notify }
           }}>Remove actual value</Button>
         </>}
         <Button type="button" variant="outline" onClick={() => setSecretFor(variable.id)}>Set actual value</Button>
-        <Button type="button" variant="outline" onClick={() => setEditingVariable(variable)}>Edit variable</Button>
+        <Button type="button" variant="outline" disabled={Boolean(editingVariable)} onClick={() => setEditingVariable(variable)}>Edit variable</Button>
         <Button type="button" variant="outline" onClick={() => {
           clearReveal();
           void save({ action: "deleteVariable", variableId: variable.id });
@@ -137,7 +139,7 @@ function ProfileCard({ profile, write, readActual, reveal, clearReveal, notify }
 export function RepositorySetup({ repositoryId, profiles }: { repositoryId: string; profiles: SetupProfile[] }) {
   const router = useRouter();
   const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ message: string; locked: boolean }>();
   const [reveal, setReveal] = useState<Reveal>();
   const generation = useRef(0);
 
@@ -166,16 +168,20 @@ export function RepositorySetup({ repositoryId, profiles }: { repositoryId: stri
   }, [reveal]);
 
   async function write(fields: Fields) {
-    setError("");
+    setError(undefined);
     setMessage("");
     try { await localApi("/api/setup", { ...fields, repositoryId }); router.refresh(); return true; }
-    catch (error) { setError(error instanceof Error ? error.message : "The setup change could not be saved."); return false; }
+    catch (error) {
+      setError({ message: error instanceof Error ? error.message : "The setup change could not be saved.",
+        locked: error instanceof LocalApiError && error.status === 423 });
+      return false;
+    }
   }
 
   async function readActual(profileId: string, variableId: string, copy: boolean) {
     clearReveal();
     const request = generation.current;
-    setError("");
+    setError(undefined);
     setMessage("");
     try {
       const { value, expires } = await localApi<{ value: string; expires: number }>("/api/setup", {
@@ -187,7 +193,10 @@ export function RepositorySetup({ repositoryId, profiles }: { repositoryId: stri
         setMessage("Actual value copied.");
       } else setReveal({ id: variableId, value, expires });
     } catch (error) {
-      if (generation.current === request) setError(error instanceof Error ? error.message : "The actual value is unavailable.");
+      if (generation.current === request) {
+        setError({ message: error instanceof Error ? error.message : "The actual value is unavailable.",
+          locked: error instanceof LocalApiError && error.status === 423 });
+      }
     }
   }
 
@@ -195,15 +204,16 @@ export function RepositorySetup({ repositoryId, profiles }: { repositoryId: stri
     <section className="panel" aria-labelledby="setup-heading">
       <h2 id="setup-heading">Setup &amp; Environment</h2>
       <p>Commands are saved as text. Use the <Link href="/vault">vault</Link> for actual environment values.</p>
-      <PostForm className="flex items-end gap-2" onSubmit={async (event) => {
-        const form = event.currentTarget;
-        if (await write({ action: "saveProfile", ...formFields(event) })) form.reset();
-      }}>
+      <DraftForm className="flex items-end gap-2" initial={{ label: "" }} resetOnSave
+        save={fields => write({ action: "saveProfile", ...fields })}>
         <label>New profile name <Input name="label" required maxLength={100} placeholder="Development" /></label>
         <Button type="submit">Add profile</Button>
-      </PostForm>
+      </DraftForm>
       {profiles.length === 0 && <p>No setup profiles yet.</p>}
-      {error && <Alert><AlertDescription>{error}</AlertDescription></Alert>}
+      {error && <Alert><AlertDescription>
+        <p>{error.message}</p>
+        {error.locked && <Link href="/vault" target="_blank" rel="noopener noreferrer">Unlock vault</Link>}
+      </AlertDescription></Alert>}
       {message && <p role="status">{message}</p>}
     </section>
     {profiles.map(profile => <ProfileCard key={profile.id} profile={profile} write={write}
