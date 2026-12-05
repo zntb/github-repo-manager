@@ -1,0 +1,24 @@
+name: Feature request
+description: Suggest an improvement to GitHub Repository Manager.
+body:
+  - type: markdown
+    attributes:
+      value: This issue will be public. Use synthetic examples in place of private repository or catalogue data.
+  - type: textarea
+    id: workflow
+    attributes:
+      label: What workflow would this improve?
+      description: Explain what you are trying to do and where you run into trouble today.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What outcome would help?
+      description: Describe what you would like to be able to do.
+    validations:
+      required: true
+  - type: textarea
+    id: workarounds
+    attributes:
+      label: Current workarounds or alternatives

@@ -2,6 +2,8 @@
 
 A single-user catalogue for repositories from several GitHub accounts and organizations. The application runs on your desktop through a local Next.js and SQLite server. Browse and edit local data with GitHub unavailable. Unlock the vault for GitHub requests and actual environment values.
 
+[Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Security Policy](SECURITY.md) · [MIT License](LICENSE)
+
 ## Install
 
 Use Node.js 24 LTS, version 24.22.1 or later in the 24.x line, and npm 11.19.1 or later. Run these commands from the repository root.

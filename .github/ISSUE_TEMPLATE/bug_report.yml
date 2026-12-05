@@ -1,0 +1,45 @@
+name: Bug report
+description: Report a reproducible problem with the application.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue will be public. Use synthetic data and remove secrets, private repository details, and catalogue data from logs and screenshots.
+        Report suspected vulnerabilities privately using the [Security Policy](https://github.com/zntb/github-repo-manager/security/policy).
+  - type: input
+    id: version
+    attributes:
+      label: App version or commit
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Include your operating system and version. Include Node.js and browser versions if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: List the steps using synthetic accounts, repositories, or data.
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Sanitized logs or screenshots
+      description: Include only details relevant to reproducing the issue.

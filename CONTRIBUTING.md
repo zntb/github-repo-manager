@@ -1,0 +1,19 @@
+# Contributing
+
+Contributions to GitHub Repository Manager are welcome. Read the [Code of Conduct](CODE_OF_CONDUCT.md) before participating.
+
+## Report a bug or suggest a feature
+
+Search the [issue tracker](https://github.com/zntb/github-repo-manager/issues) for existing reports. For a bug, include your operating system, app version or commit, steps to reproduce it, and what you expected and observed. For a feature, describe the workflow it would improve and the outcome you want.
+
+Use synthetic data in public reports, screenshots, and tests. Remove GitHub tokens, vault passphrases, environment values, private repository details, and catalogue data. Follow the [security policy](SECURITY.md) to report suspected vulnerabilities privately.
+
+## Develop and verify a change
+
+Follow the [installation and development instructions](README.md#install) for the supported Node.js and npm versions. Keep development data separate from your regular catalogue by setting `REPO_MANAGER_DB_PATH` to a test SQLite file. Use the existing GitHub fixtures for automated tests.
+
+Run the [verification commands](README.md#verification) relevant to your change. The release workflow checks type safety, lint, unit tests, the production build, startup, and browser behavior on Windows and Ubuntu. When changing a database migration, verify it against an existing catalogue as well as a fresh one. For UI changes, include any keyboard and narrow-screen checks you ran.
+
+## Open a pull request
+
+Keep the change focused. Explain the problem, what you changed, and how you verified it. Link relevant issues and include screenshots for visible changes when they help reviewers. Update the documentation when behavior or setup changes. Contributions are licensed under the project's [MIT License](LICENSE).
