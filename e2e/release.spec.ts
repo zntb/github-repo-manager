@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import { fixturePassphrase } from "./data";
 import { test } from "./setup";
+import { verifyGitHubWorkflow } from "../scripts/live-github.mjs";
 
 test("connects, previews, imports, annotates, and resyncs without losing local edits", async ({ app, page }, testInfo) => {
   await page.goto(app.origin);
@@ -40,4 +41,11 @@ test("connects, previews, imports, annotates, and resyncs without losing local e
   await page.getByRole("link", { name: "Catalogue", exact: true }).click();
   await expect(page.getByRole("row", { name: /alpha\/core/ })).toContainText("Next.js");
   await page.screenshot({ path: testInfo.outputPath("catalogue.png") });
+});
+
+test("the opt-in verifier checks import, commit sync, and stack evidence using the fixture", async ({ app }) => {
+  await verifyGitHubWorkflow({
+    origin: app.origin, databasePath: app.path,
+    token: "github_pat_fixture_alpha", repository: "alpha/core", ownerKind: "personal",
+  });
 });

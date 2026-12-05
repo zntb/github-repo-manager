@@ -142,16 +142,27 @@ Stack detection scans the commit SHA shown in Stack. It checks the root plus up 
 
 ## Verification
 
-Install Chromium for browser tests. On Linux, Playwright can also install browser system dependencies. [Playwright browser setup](https://playwright.dev/docs/browsers#install-system-dependencies)
+The [Release checks workflow](.github/workflows/release-checks.yml) runs a clean install and the same app checks on Windows and Ubuntu. Each job identifies its operating system and reports failures at the step that found them. To run the checks locally, install Chromium. On Linux, add `--with-deps` to install browser system dependencies too. [Playwright CI setup](https://playwright.dev/docs/ci)
 
 ```text
-npx playwright install chromium
+npm ci
 npm run typecheck
 npm run lint
 npm run test:unit
-npm run test:e2e
 npm run build
 npm run smoke
+npx --no-install playwright install chromium
+npx --no-install playwright test
 ```
 
-Tests use temporary SQLite catalogues and a GitHub fixture transport with synthetic credentials. See [the build plan](build-plan.md) for completed checks and remaining platform or live GitHub verification.
+Browser tests use temporary SQLite catalogues and a GitHub fixture transport with synthetic credentials. They exercise interrupted bulk sync, competing tabs, vault expiry during a save, keyboard focus, and announcement markup on narrow screens.
+
+### Optional live GitHub check
+
+Select an authorized test repository with a commit on its default branch and a recognizable stack manifest, such as a root `package.json` declaring Next.js. Create a fine-grained token scoped to that test repository with the read-only permissions described above. Build the production app first, then supply these environment variables to `npm run test:live`:
+
+- `REPO_MANAGER_LIVE_REPOSITORY` with the test repository's `OWNER/REPO`.
+- `REPO_MANAGER_LIVE_TOKEN` from your local secret manager or CI secret store.
+- `REPO_MANAGER_LIVE_OWNER_KIND` set to `organization` for an organization-owned repository. The default is `personal`.
+
+The check imports that repository into a temporary catalogue and verifies the default-branch commit and stack evidence saved for it. It reports the platform and stage without printing tokens, repository identifiers, or contents. The normal release workflow uses fixtures.

@@ -30,9 +30,12 @@ export function BulkSync({ hasConnections, linked, initial, visibleRetries, chil
   const { run, summary } = bulk;
   const running = run?.status === "running";
   const active = running || run?.status === "paused";
+  const showProgress = active || run?.status === "cancelled";
   const visible = run?.mode === "visible" || error?.visible;
   const shouldWatch = hasConnections || active || summary.length > 0;
   const lastRefresh = useRef(initial.run);
+  const panel = useRef<HTMLElement>(null);
+  const visibleFeedback = useRef<HTMLDivElement>(null);
   const linkedIds = new Set(linked);
   const retries = summary.filter(item => item.status !== "complete" && linkedIds.has(item.repositoryId))
     .map(item => item.repositoryId);
@@ -62,6 +65,7 @@ export function BulkSync({ hasConnections, linked, initial, visibleRetries, chil
   }, [router, run]);
 
   async function submit(action: "bulk" | "connections" | "resume" | "cancel", ids?: string[], scoped = false) {
+    (scoped ? visibleFeedback : panel).current?.focus();
     setPending(true);
     setError(undefined);
     try {
@@ -102,9 +106,10 @@ export function BulkSync({ hasConnections, linked, initial, visibleRetries, chil
     }}><Button type="submit" variant="outline" disabled={pending || active}>
       Retry visible incomplete syncs ({visibleRetries.length})
     </Button></PostForm>}
-    {visible && <div className="mb-3">{feedback}</div>}
+    {(visible || visibleRetries.length > 0) && <div ref={visibleFeedback} tabIndex={-1}
+      aria-label="Visible sync status" className={visible ? "mb-3" : undefined}>{visible && feedback}</div>}
     {children}
-    <section className="panel bulk-panel" aria-labelledby="bulk-heading" tabIndex={0}>
+    <section ref={panel} className="panel bulk-panel" aria-labelledby="bulk-heading" tabIndex={0}>
       <div className="section-heading">
         <h2 id="bulk-heading">Bulk sync</h2>
         {linked.length > 0 && <PostForm className="inline-actions" onSubmit={(event) => {
@@ -121,8 +126,9 @@ export function BulkSync({ hasConnections, linked, initial, visibleRetries, chil
           <Link href="/vault">Vault</Link>
         </PostForm>}
       </div>
-      {(active || run?.status === "cancelled") && run && <div className="my-3 flex flex-col gap-2">
-        <p role="status">
+      <p role={showProgress ? "status" : undefined} aria-live="polite" aria-atomic="true"
+        className={showProgress ? "my-3" : "sr-only"}>
+        {showProgress && run && <>
           {run.status === "paused" && "Bulk sync paused. "}
           {run.status === "cancelled" && "Bulk sync cancelled. "}
           {run.phase === "discovery"
@@ -130,9 +136,11 @@ export function BulkSync({ hasConnections, linked, initial, visibleRetries, chil
             : <>{run.processed} of {run.total} repositories processed.</>}
           {run.current && !run.cancelRequested && <> Processing {run.current}.</>}
           {running && run.cancelRequested && " Cancelling after the current item."}
-        </p>
+        </>}
+      </p>
+      {active && run && <div className="my-3 flex flex-col gap-2">
         {run.pauseReason && <p>{pauseMessages[run.pauseReason]}</p>}
-        {active && <div className="inline-actions">
+        <div className="inline-actions">
           {run.status === "paused" && <>
             <PostForm onSubmit={(event) => { event.preventDefault(); void submit("resume"); }}>
               <Button type="submit" disabled={pending}>Resume bulk sync</Button>
@@ -142,7 +150,7 @@ export function BulkSync({ hasConnections, linked, initial, visibleRetries, chil
           <PostForm onSubmit={(event) => { event.preventDefault(); void submit("cancel"); }}>
             <Button type="submit" variant="outline" disabled={pending || run.cancelRequested}>Cancel bulk sync</Button>
           </PostForm>
-        </div>}
+        </div>
       </div>}
       {!visible && feedback}
       {summary.length > 0 && <>

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useEffect, useRef } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 
@@ -9,8 +10,11 @@ export function DatabaseFailure({ error, recoveryPage = false }: {
   error: { title: string; detail: string; path: string }; recoveryPage?: boolean;
 }) {
   const router = useRouter();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { heading.current?.focus(); }, []);
+  const Heading = recoveryPage ? "h2" : "h1";
   return <Alert variant="destructive">
-    <AlertTitle>{recoveryPage ? <h2>{error.title}</h2> : <h1>{error.title}</h1>}</AlertTitle>
+    <AlertTitle><Heading ref={heading} tabIndex={-1}>{error.title}</Heading></AlertTitle>
     <AlertDescription>
       <p>{error.detail}</p>
       <p>Database path <code>{error.path}</code></p>

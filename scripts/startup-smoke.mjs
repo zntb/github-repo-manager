@@ -21,10 +21,8 @@ const child = spawn(process.execPath, [
   "--import", "./scripts/next-env.mjs", "./node_modules/next/dist/bin/next", "start", "--hostname", host,
 ], { env, stdio: ["ignore", "pipe", "pipe"] });
 const exited = once(child, "exit").catch(() => undefined);
-let logs = "";
-for (const stream of [child.stdout, child.stderr]) {
-  stream.on("data", chunk => { logs = (logs + chunk.toString("utf8")).slice(-4000); });
-}
+child.stdout.resume();
+child.stderr.resume();
 
 try {
   const origin = `http://${host}:${port}`;
@@ -36,7 +34,7 @@ try {
     await delay(100);
   }
   if (!response?.ok || !(await response.text()).includes("Repository catalogue")) {
-    throw new Error(`The production catalogue did not start on loopback.\n${logs}`);
+    throw new Error(`Production loopback startup failed (${process.platform}). Check the build and SQLite installation.`);
   }
   const vault = await fetch(`${origin}/api/vault`, { signal: AbortSignal.timeout(3000) });
   if (!vault.ok || (await vault.json()).exists !== false) throw new Error("The new catalogue did not initialize.");

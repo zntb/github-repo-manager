@@ -15,7 +15,7 @@ test("reports a read-only catalogue path and opens the same data after a retry",
   const readonly = await launchTestServer(path);
   try {
     await page.goto(readonly.origin);
-    await expect(page.getByRole("heading", { name: "Catalogue path is unavailable" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Catalogue path is unavailable" })).toBeFocused();
     const alert = page.getByRole("main").getByRole("alert");
     await expect(alert).toContainText("Check that the database file and its folder are writable.");
     await expect(alert).toContainText(path);
@@ -30,6 +30,7 @@ test("reports a read-only catalogue path and opens the same data after a retry",
 });
 
 test("offers a retry and catalogue link after an unexpected page error", async ({ app, page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
   await page.goto(app.origin);
   seedRepository(app.path);
   const db = new Database(app.path, { fileMustExist: true });
@@ -37,10 +38,15 @@ test("offers a retry and catalogue link after an unexpected page error", async (
     const updateDate = db.prepare("UPDATE repository SET github_created_at = ? WHERE id = 'fixture'");
     updateDate.run("invalid fixture date");
     await page.goto(`${app.origin}/repositories/fixture`);
-    await expect(page.getByRole("heading", { name: "This page could not load" })).toBeVisible();
+    const alert = page.getByRole("main").getByRole("alert");
+    await expect(alert.getByRole("heading", { name: "This page could not load" })).toBeFocused();
+    await expect(alert).toContainText("Try loading the page again");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
     await expect(page.getByRole("link", { name: "Return to catalogue" })).toHaveAttribute("href", "/");
     updateDate.run("2025-01-01T10:00:00Z");
-    await page.getByRole("button", { name: "Try again" }).click();
+    await page.keyboard.press("Tab");
+    await expect(alert.getByRole("button", { name: "Try again" })).toBeFocused();
+    await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
   } finally { db.close(); }
 });
@@ -87,8 +93,19 @@ test("keeps failed drafts editable and clears secret inputs on vault expiry", as
   await profile.getByLabel("Example value").fill("example only");
   await profile.getByRole("button", { name: "Set actual value" }).click();
   await profile.getByLabel("Actual value", { exact: true }).fill("synthetic secret field");
-  await app.advance(10 * 60_000 + 1000);
-  await profile.getByRole("button", { name: "Save actual value" }).click();
+  const requestStarted = Promise.withResolvers<void>();
+  const resumeRequest = Promise.withResolvers<void>();
+  await page.route("**/api/setup", async route => {
+    requestStarted.resolve();
+    await resumeRequest.promise;
+    await route.continue();
+  }, { times: 1 });
+  const saving = profile.getByRole("button", { name: "Save actual value" }).click();
+  try {
+    await requestStarted.promise;
+    await app.advance(10 * 60_000 + 1000);
+  } finally { resumeRequest.resolve(); }
+  await saving;
   await expect(alert.getByRole("link", { name: "Unlock vault" })).toHaveAttribute("target", "_blank");
   await expect(profile.getByLabel("Actual value", { exact: true })).toHaveValue("");
   await expect(profile.getByLabel("Example value")).toHaveValue("example only");

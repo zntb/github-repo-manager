@@ -1,6 +1,6 @@
 # GitHub Repository Manager recommendations
 
-The catalogue now includes sync diagnostics and recovery, editable drafts after a failed save, and backup and restore guidance. Next, add cross-platform release checks.
+The catalogue now includes sync and local data recovery, plus Windows and Ubuntu release checks. Saved views and personal organization remain possible next steps.
 
 ## 1. Surface sync and connection problems
 
@@ -34,11 +34,11 @@ See [backup and restore](README.md#backup-and-restore), [the database command](s
 
 ## 4. Add release checks for realistic failures
 
-Run clean install, typecheck, lint, unit tests, the production build, temporary-database startup smoke, and Chromium tests on Windows and Linux. This would cover the native SQLite dependency and platform-specific database paths. Add regression cases for a restart during active bulk sync, vault expiry during a save, and competing tabs. Extend the existing keyboard and narrow-screen tests to cover focus and screen-reader status announcements during errors and long operations.
+**Implemented.** The release workflow checks a clean install, typecheck, lint, unit tests, production build, temporary-database startup, and Chromium on Windows and Ubuntu. Browser fixtures cover restart during active bulk sync, competing starts from two tabs, vault expiry during an in-flight save, keyboard focus, and live status markup on narrow screens. [Release workflow](.github/workflows/release-checks.yml)
 
-Keep fixture-based GitHub tests as the regular release gate. Add an opt-in live check against authorized test repositories for import, commit sync, and stack detection. The build plan records Linux and live GitHub as unverified. [Build plan](build-plan.md#implementation-progress)
+**Implemented.** Run `npm run test:live` with an authorized test repository and a read-only fine-grained token to verify import, commit sync, and stack detection in a temporary catalogue. The regular release checks use synthetic fixture data. Live diagnostics identify the platform and failing stage without printing credentials or repository contents. [Verification instructions](README.md#verification)
 
-**Acceptance check.** A clean checkout passes the same release checks on both platforms. A failing check identifies the platform and workflow, with diagnostics that exclude credentials, environment values, and private repository content.
+Clean copies passed the release suite on Windows and Ubuntu 26.04 under WSL, with 44 unit tests and 26 Chromium tests per platform. Actionlint validated the workflow. The opt-in verifier passed against the fixture, and a live GitHub run awaits an authorized test token and repository.
 
 ## 5. Add organization features as the catalogue grows
 

@@ -187,18 +187,27 @@ test("recovers a bulk run after restart and resumes only its saved pending work"
   await fixtureImport(page.request, app.origin, alpha);
   await fixtureImport(page.request, app.origin, alpha, "alpha/extra", "node-extra");
   await githubState(app.path, { commitDelay: 9000, delayFor: "alpha/extra" });
+  await page.setViewportSize({ width: 360, height: 780 });
   await page.goto(app.origin);
   const panel = page.getByRole("region", { name: "Bulk sync" });
   const otherTab = await page.context().newPage();
   await otherTab.goto(app.origin);
-  await panel.getByRole("button", { name: "Sync all linked repositories" }).click();
-  await expect(panel.getByRole("status")).toContainText("1 of 2 repositories processed.");
+  const keyboardStart = page.waitForResponse(response => response.url().endsWith("/api/sync") &&
+    response.request().method() === "POST");
+  const [initiated, competing] = await Promise.all([
+    keyboardStart,
+    otherTab.request.post(`${app.origin}/api/sync`, { headers: { origin: app.origin }, data: { action: "bulk" } }),
+    panel.getByRole("button", { name: "Sync all linked repositories" }).press("Enter"),
+  ]);
+  expect([initiated.status(), competing.status()].sort()).toEqual([202, 409]);
+  await expect(panel).toBeFocused();
+  const progress = panel.getByRole("status");
+  await expect(progress).toContainText("1 of 2 repositories processed.");
+  await expect(progress).toHaveAttribute("aria-live", "polite");
+  await expect(progress).toHaveAttribute("aria-atomic", "true");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await expect(otherTab.getByRole("region", { name: "Bulk sync" }).getByRole("status"))
     .toContainText("1 of 2 repositories processed.");
-  const duplicate = await otherTab.request.post(`${app.origin}/api/sync`, {
-    headers: { origin: app.origin }, data: { action: "bulk" },
-  });
-  expect(duplicate.status()).toBe(409);
   const state = async () => (await page.request.get(`${app.origin}/api/sync`)).json() as Promise<BulkState>;
   const checkpoint = await state();
   expect(checkpoint.run).toMatchObject({ status: "running", total: 2, processed: 1 });
