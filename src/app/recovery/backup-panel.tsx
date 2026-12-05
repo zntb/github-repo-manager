@@ -7,7 +7,7 @@ import type { BackupStatus } from "@/lib/backup";
 import { localApi } from "../client-http";
 
 export function BackupPanel({ initial }: { initial: BackupStatus }) {
-  const [backup, setBackup] = useState(initial.latest);
+  const [{ latest: backup, lastVerified }, setBackups] = useState(initial);
   const [pending, setPending] = useState<"create" | "verify">();
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -17,9 +17,9 @@ export function BackupPanel({ initial }: { initial: BackupStatus }) {
     setError("");
     setNotice("");
     try {
-      const { latest } = await localApi<BackupStatus>("/api/backup", { action });
-      setBackup(latest);
-      if (latest?.verifiedAt) setNotice(action === "create" ? "Verified backup created." : "Backup verified.");
+      const status = await localApi<BackupStatus>("/api/backup", { action });
+      setBackups(status);
+      if (status.latest?.verifiedAt) setNotice(action === "create" ? "Verified backup created." : "Backup verified.");
     } catch (error) {
       setError(error instanceof Error ? error.message : "The backup operation failed.");
     } finally { setPending(undefined); }
@@ -30,8 +30,9 @@ export function BackupPanel({ initial }: { initial: BackupStatus }) {
     <dl className="facts">
       <div><dt>Active database path</dt><dd><code>{initial.databasePath}</code></dd></div>
       {backup && <div><dt>Latest backup file</dt><dd><code>{backup.path}</code></dd></div>}
-      <div><dt>Last verified backup</dt><dd>{backup?.verifiedAt ?
-        <time dateTime={backup.verifiedAt}>{backup.verifiedAt.replace("T", " ").slice(0, 19)} UTC</time> : "Unavailable"}</dd></div>
+      <div><dt>Last verified backup</dt><dd>{lastVerified ?
+        <><time dateTime={lastVerified.verifiedAt}>{lastVerified.verifiedAt.replace("T", " ").slice(0, 19)} UTC</time>
+          {lastVerified.path !== backup?.path && <code className="block">{lastVerified.path}</code>}</> : "Unavailable"}</dd></div>
     </dl>
     <div className="inline-actions">
       <Button type="button" disabled={Boolean(pending)} onClick={() => void perform("create")}>

@@ -22,6 +22,7 @@ test("shows bulk outcomes, defers rate-limited work, and retries incomplete resu
   await expect(summary.getByRole("alert")).toContainText("1 of 3 repositories synced successfully.");
   await expect(row("alpha/core")).toContainText("Complete");
   await expect(row("alpha/extra")).toContainText("Deferred");
+  await expect(row("alpha/extra").getByText("Next eligible retry")).toBeVisible();
   await expect(row("beta/public")).toContainText("Partial");
 
   seedRepository(app.path, { id: "local", name: "local" });
@@ -82,9 +83,10 @@ test("discovers all connected accounts from an empty catalogue and flags unavail
   await expect(catalogue.getByRole("link", { name: "alpha/extra" })).toBeVisible();
   await expect(catalogue.getByRole("link", { name: "beta/public" })).toBeVisible();
 
-  await githubState(app.path, { missingExtra: true });
+  await githubState(app.path, { missingExtra: true, rejectBetaDiscovery: true });
   await discover.click();
   await expect(bulk.getByRole("alert")).toContainText("New repositories added to the catalogue: 0.");
+  await expect(bulk.getByRole("alert").getByRole("link", { name: "Check connection" })).toHaveAttribute("href", "/connections");
   await expect(bulk.getByRole("listitem").filter({ hasText: "alpha/extra" }))
     .toContainText("Review needed. GitHub could not confirm access or availability with any linked credential.");
   await expect(catalogue.getByRole("link", { name: "alpha/extra" })).toBeVisible();

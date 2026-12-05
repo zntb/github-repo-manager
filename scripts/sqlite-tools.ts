@@ -32,14 +32,21 @@ function assertUnused(path: string) {
   }
 }
 
-export function verifyDatabase(path: string, folder = resolve("drizzle")) {
+function verify(path: string, folder: string, current: boolean) {
   const database = new Database(path, { readonly: true, fileMustExist: true });
   try {
     integrity(database);
-    return migrationCount(database, folder, true);
+    return migrationCount(database, folder, current);
   } finally { database.close(); }
 }
 
+export function verifyDatabase(path: string, folder = resolve("drizzle")) {
+  return verify(path, folder, true);
+}
+
+export function verifyBackup(path: string, folder = resolve("drizzle")) {
+  return verify(path, folder, false);
+}
 export async function backupDatabase(source: string, target: string, folder = resolve("drizzle")) {
   const destination = resolve(target);
   await mkdir(dirname(destination), { recursive: true, mode: 0o700 });

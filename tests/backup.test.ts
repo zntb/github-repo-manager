@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { backupDatabase, restoreDatabase, verifyDatabase } from "../scripts/sqlite-tools";
+import { backupDatabase, restoreDatabase, verifyBackup, verifyDatabase } from "../scripts/sqlite-tools";
 import { openDatabase } from "../src/server/db";
 import { repositories, secrets, vault } from "../src/server/db/schema";
 import { repositoryLocalAction, repositoryNotes } from "../src/server/repository-local";
@@ -56,6 +56,8 @@ test("restores and upgrades a backup created with an earlier migration set", asy
     try { database.orm.insert(repositories).values(row).run(); }
     finally { database.client.close(); }
     const backup = await backupDatabase(source, join(dir, "backup.sqlite3"));
+    expect(verifyBackup(backup)).toBe(1);
+    expect(() => verifyDatabase(backup)).toThrow("migrations remaining");
     const upgraded = await restoreDatabase(backup, join(dir, "new", "catalogue.sqlite3"));
     expect(verifyDatabase(upgraded)).toBe(expectedMigrations);
     const second = openDatabase(upgraded);

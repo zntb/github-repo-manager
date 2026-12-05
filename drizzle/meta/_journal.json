@@ -12,6 +12,7 @@
     { "idx": 7, "version": "6", "when": 1796100000007, "tag": "0007_sync_recovery", "breakpoints": true },
     { "idx": 8, "version": "6", "when": 1796100000008, "tag": "0008_bulk_runs", "breakpoints": true },
     { "idx": 9, "version": "6", "when": 1796100000009, "tag": "0009_backup_status", "breakpoints": true },
-    { "idx": 10, "version": "6", "when": 1796100000010, "tag": "0010_catalogue_organization", "breakpoints": true }
+    { "idx": 10, "version": "6", "when": 1796100000010, "tag": "0010_catalogue_organization", "breakpoints": true },
+    { "idx": 11, "version": "6", "when": 1796100000011, "tag": "0011_managed_backups", "breakpoints": true }
   ]
 }

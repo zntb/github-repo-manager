@@ -33,21 +33,26 @@ test("opens a restored catalogue and reveals a saved value with its original pas
   await expect(backups.getByRole("status")).toHaveText("Verified backup created.");
   const verifiedAt = await backups.locator("time").getAttribute("datetime");
   if (!verifiedAt) throw new Error("Missing backup verification time");
-  const backup = await backups.locator("dt:has-text('Latest backup file') + dd code").innerText();
+  const latestFile = backups.locator("dt:has-text('Latest backup file') + dd code");
+  const backup = await latestFile.innerText();
   await page.reload();
   await expect(backups.locator("time")).toHaveAttribute("datetime", verifiedAt);
   await run(process.execPath, ["scripts/database.ts", "restore", backup, target], { env });
   expect((await run(process.execPath, ["scripts/database.ts", "verify", target], { env })).stdout)
     .toContain("SQLite integrity, foreign keys");
 
-  await writeFile(backup, "Damaged backup fixture");
+  await backups.getByRole("button", { name: "Create backup" }).click();
+  await expect(latestFile).not.toHaveText(backup);
+  const damagedBackup = await latestFile.innerText();
+  await writeFile(damagedBackup, "Damaged backup fixture");
   await backups.getByRole("button", { name: "Verify backup" }).click();
   await expect(backups.getByRole("alert")).toContainText("Create a new backup or use another verified copy");
-  await expect(backups.locator("time")).toHaveCount(0);
+  await expect(backups.locator("time")).toHaveAttribute("datetime", verifiedAt);
+  await expect(backups.locator("dt:has-text('Last verified backup') + dd code")).toHaveText(backup);
   await page.reload();
   await expect(backups.getByRole("alert")).toContainText("This backup could not be verified.");
   const damagedTarget = join(dirname(target), "damaged.sqlite3");
-  await expect(run(process.execPath, ["scripts/database.ts", "restore", backup, damagedTarget], { env }))
+  await expect(run(process.execPath, ["scripts/database.ts", "restore", damagedBackup, damagedTarget], { env }))
     .rejects.toMatchObject({ stderr: expect.stringContaining("Select a verified backup and a new database path") });
   await expect(access(damagedTarget)).rejects.toMatchObject({ code: "ENOENT" });
   await page.goto(`${app.origin}/repositories/fixture?section=notes`);

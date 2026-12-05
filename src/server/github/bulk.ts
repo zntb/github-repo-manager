@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, count, eq, exists, inArray, isNull, ne, notInArray } from "drizzle-orm";
-import type { BulkItemResult, BulkMode, BulkPauseReason, BulkState, SyncOutcome } from "../../lib/sync";
+import type { BulkItemResult, BulkMode, BulkPauseReason, BulkRun, BulkState, SyncOutcome } from "../../lib/sync";
 import { pageWindow } from "../../lib/pagination";
 import type { AppDatabase, AppTransaction } from "../db";
 import { bulkItems, bulkResults, bulkRuns, credentials, repositories, repositoryCredentials } from "../db/schema";
@@ -61,12 +61,15 @@ export function bulkState(db: AppDatabase, reportPage = 1): BulkState {
     const items = tx.select().from(bulkItems).where(eq(bulkItems.runId, run.id)).orderBy(bulkItems.position).all();
     const repos = items.filter(item => item.kind === "repository");
     const connections = items.filter(item => item.kind === "connection");
-    const discovery = { total: connections.length, processed: 0, added: 0, errors: [] as Array<{ connection: string; message: string }> };
+    const discovery: BulkRun["discovery"] = { total: connections.length, processed: 0, added: 0, errors: [] };
     for (const item of connections) {
       if (item.result?.kind !== "connection") continue;
       discovery.processed++;
       discovery.added += item.result.added;
-      if (item.result.error) discovery.errors.push({ connection: item.label, message: item.result.error });
+      if (item.result.error) discovery.errors.push({
+        id: item.targetId, connection: item.label, message: item.result.error,
+        failureCode: item.result.failureCode, retryAt: item.result.retryAt,
+      });
     }
     const activeItems = run.phase === "discovery" ? connections : repos;
     return {
@@ -228,7 +231,11 @@ export async function processBulk(db: AppDatabase, id: string, key: () => Buffer
         if (error instanceof RequestError && error.status === 423) throw error;
         if (!(error instanceof RequestError) && !GitHubFailure.is(error)) throw error;
         db.transaction((tx) => {
-          if (item.kind === "connection") checkpoint(tx, { kind: "connection", added: 0, error: error.message });
+          if (item.kind === "connection") checkpoint(tx, {
+            kind: "connection", added: 0, error: error.message,
+            failureCode: GitHubFailure.is(error) ? error.code : "local-error",
+            retryAt: GitHubFailure.is(error) ? error.retryAt : undefined,
+          });
           else {
             const outcome: SyncOutcome = { repositoryId: item.targetId, status: "failed", failureCode: "local-error",
               message: error.message, attemptedAt: new Date().toISOString() };

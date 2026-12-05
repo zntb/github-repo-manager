@@ -34,7 +34,7 @@ export type BulkPhase = "discovery" | "repositories";
 export type BulkPauseReason = "vault-locked" | "interrupted" | "local-error";
 export type BulkItemResult =
   | { kind: "repository"; outcome: SyncOutcome }
-  | { kind: "connection"; added: number; error?: string };
+  | ({ kind: "connection"; added: number; error?: string } & SyncFailure);
 
 export interface BulkRun {
   id: string;
@@ -47,7 +47,8 @@ export interface BulkRun {
   processed: number;
   completed: number;
   current: string | null;
-  discovery: { total: number; processed: number; added: number; errors: Array<{ connection: string; message: string }> };
+  discovery: { total: number; processed: number; added: number;
+    errors: Array<SyncFailure & { id: string; connection: string; message: string }> };
 }
 
 export interface BulkState {

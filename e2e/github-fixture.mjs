@@ -42,7 +42,7 @@ export function installGitHubFixture() {
     if (!user) return Response.json({ message: "Bad credentials" }, { status: 401 });
     if (url.pathname === "/user") return Response.json(user);
     if (url.pathname === "/user/repos" && token !== "github_pat_fixture_org") {
-      if (user.login === "beta") return Response.json([beta]);
+      if (user.login === "beta") return state.rejectBetaDiscovery ? Response.json({}, { status: 401 }) : Response.json([beta]);
       if (url.searchParams.get("per_page") === "1") return Response.json([core]);
       if (url.searchParams.get("page") === "2") return Response.json(state.missingExtra ? [] : [extra]);
       return Response.json([core, hidden], {

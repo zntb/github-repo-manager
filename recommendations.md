@@ -8,6 +8,8 @@ The catalogue now includes sync and local data recovery, Windows and Ubuntu rele
 
 **Implemented.** Sync recovery uses structured failure codes. **Unlock vault** appears for locked sessions, **Check connection** for rejected credentials or permissions, and rate-limited repositories show the next eligible retry time in UTC when available. **Retry visible incomplete syncs** displays the selection count, retries only matching linked repositories with incomplete syncs, and refreshes the current filter URL.
 
+Bulk results display recovery actions from the same structured codes. Connection discovery errors also retain their failure code and any retry time.
+
 **Implemented.** When GitHub gives an ambiguous response, **Review access** in the catalogue and bulk results jumps to the affected repository's linked credentials. The panel shows each credential's resource owner and gives users links to verify the repository on GitHub and manage connections. Browser tests cover the destination, returning to the filtered catalogue, and retries scoped to visible repositories. [Bulk sync browser tests](e2e/bulk-sync.spec.ts)
 
 Current behavior is defined in [the catalogue page](src/app/page.tsx), [catalogue filters](src/lib/catalogue.ts), and [repository sync](src/server/github/sync.ts).
@@ -27,6 +29,8 @@ See [the bulk sync service](src/server/github/bulk.ts), [the sync endpoint](src/
 - **Implemented.** Unexpected page failures offer **Try again** and a route back to the catalogue. Startup errors identify a locked file, an inaccessible path, a failed migration, or a damaged catalogue and give a next step.
 - **Implemented.** Notes and setup metadata stay editable after a rejected save. Unsaved fields show an indicator and prompt before following a same-tab app link or unloading the page. Secret fields clear on submission. A vault-expiry message can open the vault in another tab while the metadata draft stays open.
 - **Implemented.** **Recovery** shows the active database path and the last verified managed backup. **Create backup** uses the SQLite backup workflow, and **Verify backup** checks the latest copy for damage. Restore instructions keep the original catalogue and direct recovery into a new path.
+
+If the newest backup fails verification, Recovery still shows the previous verified copy and its path. Verification accepts backups from supported older catalogue versions that can be upgraded during restore.
 
 Browser checks exercise a rejected save, vault expiry, a read-only catalogue, and a damaged backup. The restore check opens a valid restored copy and unlocks it with the original passphrase.
 

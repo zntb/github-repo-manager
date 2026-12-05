@@ -5,7 +5,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { isAmbiguousAccess, syncLabels, type BulkState } from "@/lib/sync";
+import { syncLabels, type BulkState } from "@/lib/sync";
 import { LocalApiError, localApi } from "./client-http";
 import { PostForm } from "./post-form";
 import { SyncRecovery } from "./sync-recovery";
@@ -89,7 +89,10 @@ export function BulkSync({ hasConnections, hasLinked, initial, visibleRetries, q
       <AlertDescription>
         <p>{run.completed} of {run.total} repositories synced successfully.</p>
         {run.mode === "connections" && <p>New repositories added to the catalogue: {run.discovery.added}.</p>}
-        {run.discovery.errors.map(problem => <p key={problem.connection}>{problem.connection} — {problem.message}</p>)}
+        {run.discovery.errors.map(problem => <div key={problem.id}>
+          <p>{problem.connection} — {problem.message}</p>
+          <SyncRecovery failure={problem} />
+        </div>)}
       </AlertDescription>
     </Alert>}
     {error && <Alert variant="destructive">
@@ -161,7 +164,7 @@ export function BulkSync({ hasConnections, hasLinked, initial, visibleRetries, q
           {summary.map(result => <li key={result.repositoryId}>
             <Link href={`/repositories/${encodeURIComponent(result.repositoryId)}`}>{result.fullName}</Link>
             <strong>{syncLabels[result.status]}</strong><span>{result.message}</span>
-            {isAmbiguousAccess(result.failureCode) && result.linked &&
+            {result.status !== "complete" && result.linked &&
               <SyncRecovery failure={result} repositoryId={result.repositoryId} />}
           </li>)}
         </ul>
