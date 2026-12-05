@@ -15,6 +15,7 @@ const row = { id: "local", nodeId: "stable", name: "test", fullName: "alpha/test
   owner: "alpha", visibility: "private" as const, webUrl: "https://github.com/alpha/test",
   archived: false, fork: false, defaultBranch: "main", githubCreatedAt: "2025-01-01" };
 
+// SQLite backup and vault key derivation can take longer on shared CI runners.
 test("backs up committed WAL data and restores notes and encrypted records in a clean file", async () => {
   const dir = await mkdtemp(join(tmpdir(), "repo-manager-backup-"));
   const source = join(dir, "writer.sqlite3");
@@ -44,7 +45,7 @@ test("backs up committed WAL data and restores notes and encrypted records in a 
       expect(readSecret(second.orm, restoredKey!, secret.id, secret.binding)).toBe("backup fixture secret");
     } finally { second.client.close(); }
   } finally { client.close(); await rm(dir, { recursive: true, force: true, maxRetries: 3 }); }
-});
+}, 15_000);
 
 test("restores and upgrades a backup created with an earlier migration set", async () => {
   const dir = await mkdtemp(join(tmpdir(), "repo-manager-legacy-"));

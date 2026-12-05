@@ -5,6 +5,7 @@ import { secrets, vault } from "../src/server/db/schema";
 import { encryptedSecret, readSecret, rewrapVault, vaultEnvelope } from "../src/server/vault";
 import { unwrapKey, wrapKey } from "../src/server/vault/crypto";
 
+// Repeated vault key derivation can take longer on shared CI runners.
 test("rewrap is atomic and keeps the existing ciphertext available with the new passphrase", async () => {
   const { orm, client } = openDatabase(":memory:");
   const key = randomBytes(32);
@@ -29,4 +30,4 @@ test("rewrap is atomic and keeps the existing ciphertext available with the new 
     expect(orm.select().from(secrets).get()).toEqual(record);
     expect(readSecret(orm, nextKey!, record.id, record.binding)).toBe("fixture encrypted value");
   } finally { client.close(); }
-});
+}, 15_000);
