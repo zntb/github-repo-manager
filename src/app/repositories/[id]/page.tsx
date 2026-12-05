@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { catalogueAccessLabels } from "@/lib/catalogue";
+import { isAmbiguousAccess } from "@/lib/sync";
 import { loadCatalogue } from "@/server/catalogue";
 import { database } from "@/server/db";
 import { linkedCredentials } from "@/server/github/credentials";
@@ -36,6 +37,7 @@ export default async function RepositoryPage({ params, searchParams }: {
   const detected = stacks?.detected.get(id);
   const [sync] = repositorySyncRecords(database(), id);
   const links = section === "overview" ? linkedCredentials(id) : [];
+  const reviewAccess = repository.access === "review" || isAmbiguousAccess(repository.latestSync?.failureCode);
 
   return (
     <>
@@ -76,7 +78,7 @@ export default async function RepositoryPage({ params, searchParams }: {
         </dl>
       </section>
       <SyncRepository repositoryId={id} enabled={links.length > 0} latest={repository.latestSync} />
-      <RepositoryCredentials repositoryId={id} links={links} />
+      <RepositoryCredentials repositoryId={id} links={links} accessReviewUrl={reviewAccess ? repository.webUrl : undefined} />
       <RemoveRepository repositoryId={id} fullName={repository.fullName} />
       </>}
     </>

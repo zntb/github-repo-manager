@@ -2,15 +2,20 @@
 
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { localApi } from "../../client-http";
 import { PostForm } from "../../post-form";
 
-type Link = { id: string; label: string; login: string; preferred: boolean; access: string };
+type LinkedCredential = {
+  id: string; label: string; login: string; resourceOwner: string; preferred: boolean; access: string;
+};
 
-export function RepositoryCredentials({ repositoryId, links }: { repositoryId: string; links: Link[] }) {
+export function RepositoryCredentials({ repositoryId, links, accessReviewUrl }: {
+  repositoryId: string; links: LinkedCredential[]; accessReviewUrl?: string;
+}) {
   const router = useRouter();
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -30,11 +35,24 @@ export function RepositoryCredentials({ repositoryId, links }: { repositoryId: s
     finally { setPending(false); }
   }
 
-  return <section id="repository-credentials" className="panel" aria-label="Repository credentials">
-    <h2>Repository credentials</h2>
+  return <section id="repository-credentials" className="panel scroll-mt-4" aria-labelledby="repository-credentials-heading" tabIndex={-1}>
+    <h2 id="repository-credentials-heading">Repository credentials</h2>
+    {links.length > 0 && accessReviewUrl && <Alert role="note">
+      <AlertTitle>Review GitHub access</AlertTitle>
+      <AlertDescription>
+        <p>GitHub’s response leaves the repository’s availability unclear. Verify the repository on GitHub,
+          then check the linked credential’s resource owner,
+          repository selection, and any required organization approval.</p>
+        <div className="inline-actions">
+          <a href={accessReviewUrl} target="_blank" rel="noopener noreferrer">Open repository on GitHub</a>
+          <Link href="/connections">Manage connections</Link>
+        </div>
+      </AlertDescription>
+    </Alert>}
     {!links.length ? <p>This repository is available locally.</p> : <>
       <ul className="record-list">
         {links.map(link => <li key={link.id}><strong>{link.label}</strong><span>{link.login}</span>
+          <span>Resource owner {link.resourceOwner}</span>
           <span>{link.access === "available" ? "Access observed" : "Access unconfirmed"}</span>
           {link.preferred && <span>Preferred</span>}</li>)}
       </ul>

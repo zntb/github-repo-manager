@@ -128,6 +128,7 @@ export async function manageCredential(request: NextRequest, fields: Record<stri
 export function linkedCredentials(repositoryId: string, db = database()) {
   return db.select({
     id: credentials.id, label: credentials.label, login: accounts.login,
+    resourceOwner: credentials.resourceOwner,
     preferred: repositoryCredentials.preferred, access: repositoryCredentials.access,
   }).from(repositoryCredentials)
     .innerJoin(credentials, eq(credentials.id, repositoryCredentials.credentialId))

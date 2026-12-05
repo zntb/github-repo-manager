@@ -97,6 +97,32 @@ test("discovers all connected accounts from an empty catalogue and flags unavail
   await filters.getByRole("button", { name: "Apply" }).click();
   await expect(catalogue.getByRole("rowheader")).toHaveText(["alpha/extra"]);
   await expect(catalogue.getByRole("cell", { name: "Review needed" })).toBeVisible();
+
+  const filteredUrl = page.url();
+  const repositoryHref = await catalogue.getByRole("link", { name: "alpha/extra" }).getAttribute("href");
+  const review = catalogue.getByRole("link", { name: "Review access" });
+  const reviewHref = `${repositoryHref}#repository-credentials`;
+  await expect(review).toHaveAttribute("href", reviewHref);
+  await expect(bulk.getByRole("listitem").filter({ hasText: "alpha/extra" })
+    .getByRole("link", { name: "Review access" })).toHaveAttribute("href", reviewHref);
+  await githubState(app.path, { offline: true });
+  await review.press("Enter");
+  await expect(page).toHaveURL(new URL(reviewHref, app.origin).href);
+  await expect(page.getByRole("heading", { name: "alpha/extra", exact: true })).toBeVisible();
+  const details = page.getByRole("region", { name: "Repository credentials" });
+  await expect(details.getByRole("heading")).toBeInViewport();
+  await expect(details.getByRole("note")).toContainText("GitHub’s response leaves the repository’s availability unclear.");
+  await expect(details.getByRole("link", { name: "Open repository on GitHub" }))
+    .toHaveAttribute("href", "https://github.com/alpha/extra");
+  await expect(details.getByRole("link", { name: "Manage connections" })).toHaveAttribute("href", "/connections");
+  const linkedCredential = details.getByRole("listitem");
+  await expect(linkedCredential).toHaveCount(1);
+  await expect(linkedCredential).toContainText("Personal");
+  await expect(linkedCredential).toContainText("Resource owner alpha");
+  await expect(linkedCredential).toContainText("Access unconfirmed");
+  await page.goBack();
+  await expect(page).toHaveURL(filteredUrl);
+  await expect(catalogue.getByRole("rowheader")).toHaveText(["alpha/extra"]);
 });
 
 test("shows sync recovery actions and retries only visible incomplete repositories", async ({ app, page }) => {

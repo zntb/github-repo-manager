@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { SyncFailure } from "@/lib/sync";
+import { isAmbiguousAccess, type SyncFailure } from "@/lib/sync";
 
 const retryDate = new Intl.DateTimeFormat("en", {
   dateStyle: "medium", timeStyle: "medium", timeZone: "UTC",
@@ -11,16 +11,15 @@ export function SyncRecovery({ failure, repositoryId, overview = false }: {
   overview?: boolean;
 }) {
   const repositoryHref = repositoryId && `/repositories/${encodeURIComponent(repositoryId)}`;
+  if (repositoryHref && isAmbiguousAccess(failure.failureCode)) {
+    return <Link href={`${repositoryHref}#repository-credentials`}>Review access</Link>;
+  }
   switch (failure.failureCode) {
     case "vault-locked":
       return <Link href="/vault">Unlock vault</Link>;
     case "auth":
     case "permission":
       return <Link href="/connections">Check connection</Link>;
-    case "access-review":
-    case "unavailable":
-      if (repositoryHref) return <Link href={`${repositoryHref}#repository-credentials`}>Review access</Link>;
-      break;
     case "scan-partial":
       if (repositoryHref) return <Link href={`${repositoryHref}?section=stack`}>Review stack scan</Link>;
       break;

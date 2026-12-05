@@ -10,6 +10,10 @@ export interface SyncFailure {
   retryAt?: number | null;
 }
 
+export function isAmbiguousAccess(code: SyncFailure["failureCode"]) {
+  return code === "access-review" || code === "unavailable";
+}
+
 export interface CommitSnapshot {
   sha: string;
   subject: string;

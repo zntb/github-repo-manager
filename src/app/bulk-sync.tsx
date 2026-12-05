@@ -5,7 +5,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { syncLabels, type ConnectionSyncResult, type SyncOutcome } from "@/lib/sync";
+import { isAmbiguousAccess, syncLabels, type ConnectionSyncResult, type SyncOutcome } from "@/lib/sync";
 import { LocalApiError, localApi } from "./client-http";
 import { PostForm } from "./post-form";
 import { SyncRecovery } from "./sync-recovery";
@@ -110,6 +110,8 @@ export function BulkSync({ hasConnections, linked, summary, visibleRetries, chil
         {summary.map(result => <li key={result.repositoryId}>
           <Link href={`/repositories/${encodeURIComponent(result.repositoryId)}`}>{result.fullName}</Link>
           <strong>{syncLabels[result.status]}</strong><span>{result.message}</span>
+          {isAmbiguousAccess(result.failureCode) && linked.includes(result.repositoryId) &&
+            <SyncRecovery failure={result} repositoryId={result.repositoryId} />}
         </li>)}
       </ul>
       {retries.length > 0 && <PostForm onSubmit={(event) => {

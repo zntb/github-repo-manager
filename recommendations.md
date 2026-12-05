@@ -8,7 +8,7 @@ The catalogue now includes a **Needs attention** view, sync filters, recovery ac
 
 **Implemented.** Sync recovery uses structured failure codes. **Unlock vault** appears for locked sessions, **Check connection** for rejected credentials or permissions, and rate-limited repositories show the next eligible retry time in UTC when available. **Retry visible incomplete syncs** displays the selection count, retries only matching linked repositories with incomplete syncs, and refreshes the current filter URL.
 
-Where GitHub's response is ambiguous, **Review access** opens the repository's credential details. Recovery actions and scoped retries are covered by [the bulk sync browser tests](e2e/bulk-sync.spec.ts).
+**Implemented.** When GitHub gives an ambiguous response, **Review access** in the catalogue and bulk results jumps to the affected repository's linked credentials. The panel shows each credential's resource owner and gives users links to verify the repository on GitHub and manage connections. Browser tests cover the destination, returning to the filtered catalogue, and retries scoped to visible repositories. [Bulk sync browser tests](e2e/bulk-sync.spec.ts)
 
 Current behavior is defined in [the catalogue page](src/app/page.tsx), [catalogue filters](src/lib/catalogue.ts), and [repository sync](src/server/github/sync.ts).
 
