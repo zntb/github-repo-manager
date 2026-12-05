@@ -5,7 +5,9 @@ import type { RemoteRepository } from "../src/lib/repository";
 import { openDatabase } from "../src/server/db";
 import { accounts, credentials, repositories, repositoryCredentials, secrets, syncRecords, validators } from "../src/server/db/schema";
 import { GitHubClient, GitHubFailure } from "../src/server/github/client";
+import { bulkSync } from "../src/server/github/bulk";
 import { readSnapshots, syncRepository } from "../src/server/github/sync";
+import { RequestError } from "../src/server/http";
 import { repositoryLocalAction, repositoryNotes } from "../src/server/repository-local";
 import { encryptedSecret } from "../src/server/vault";
 import { fixtureRepository } from "./support/github";
@@ -123,5 +125,32 @@ test("persists reusable snapshots under the credential revision without transfer
     expect(orm.select().from(validators).all()).toMatchObject([
       { credentialId: "preferred", credentialRevision: 1 }, { credentialId: "alternate", credentialRevision: 1 },
     ]);
+  } finally { client.close(); }
+});
+
+test("persists the earliest retry time and clears the failure after a successful sync", async () => {
+  const { orm, client, key } = seed();
+  try {
+    const earliest = Date.now() + 120_000;
+    const remote = {
+      repository: async (token: string) => {
+        throw new GitHubFailure("rate-limit", 429, token === "preferred" ? earliest + 60_000 : earliest);
+      },
+      latestCommit: async () => commit,
+    };
+    const result = await syncRepository(orm, "local", key, remote);
+    expect(result).toMatchObject({ status: "deferred", failureCode: "rate-limit", retryAt: earliest });
+    expect(orm.select().from(syncRecords).get()).toMatchObject({ failureCode: "rate-limit", retryAt: earliest });
+    orm.update(credentials).set({ rateLimitedUntil: null }).run();
+    await syncRepository(orm, "local", key, { ...remote, repository: async () => initial });
+    expect(orm.select().from(syncRecords).get()).toMatchObject({ status: "complete", failureCode: null, retryAt: null });
+  } finally { client.close(); }
+});
+
+test("records a structured vault deferral for work stopped during bulk sync", async () => {
+  const { orm, client } = seed();
+  try {
+    const result = await bulkSync(orm, () => { throw new RequestError(423, "Different error wording"); }, ["local"]);
+    expect(result.summary).toMatchObject([{ repositoryId: "local", status: "deferred", failureCode: "vault-locked" }]);
   } finally { client.close(); }
 });

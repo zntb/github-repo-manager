@@ -1,5 +1,5 @@
 import type { RemoteRepository } from "./repository";
-import { syncLabels } from "./sync";
+import { syncLabels, type SyncOutcome } from "./sync";
 
 export const catalogueSyncLabels = { ...syncLabels, never: "Never synced" };
 export const catalogueAccessLabels = {
@@ -24,6 +24,7 @@ export interface CatalogueEntry extends RemoteRepository {
   access: keyof typeof catalogueAccessLabels;
   syncStatus: keyof typeof catalogueSyncLabels;
   lastCompleteSyncAt: string | null;
+  latestSync?: SyncOutcome;
   accounts: Array<{ id: string; login: string }>;
 }
 

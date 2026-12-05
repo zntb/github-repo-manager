@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import type { RemoteRepository, RepositoryLocator } from "../../lib/repository";
-import type { CommitSnapshot } from "../../lib/sync";
+import type { CommitSnapshot, GitHubErrorCode } from "../../lib/sync";
 import { allowedContents, evidenceLimit } from "./stack-paths";
 
 const api = "https://api.github.com";
@@ -38,8 +38,7 @@ export interface SnapshotCache {
   stage(entry: SnapshotValidator): void;
 }
 
-export type GitHubErrorCode = "auth" | "permission" | "unavailable" | "conflict" | "rate-limit" |
-  "timeout" | "offline" | "upstream" | "invalid-response" | "empty";
+export type { GitHubErrorCode } from "../../lib/sync";
 
 const errorMessages: Record<GitHubErrorCode, string> = {
   auth: "GitHub rejected this token. Check its expiration or replace it.",
@@ -185,7 +184,7 @@ function retryAt(headers: Headers): number | undefined {
   const reset = headers.get("x-ratelimit-remaining") === "0" ? Number(headers.get("x-ratelimit-reset")) * 1000 : 0;
   const next = after?.match(/^\d+$/) ? now + Number(after) * 1000 : Date.parse(after ?? "");
   const retry = Math.max(reset || 0, Number.isFinite(next) ? next : 0);
-  return retry > now && Number.isFinite(retry) ? retry : undefined;
+  return retry > now && retry <= 8.64e15 ? retry : undefined;
 }
 
 function failure(response: Response) {

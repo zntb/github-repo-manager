@@ -59,8 +59,9 @@ export function installGitHubFixture() {
         url.pathname === `/repos/${full_name}` || url.pathname.startsWith(`/repos/${full_name}/`));
       if (!repository) return Response.json({}, { status: 404 });
       if (state.missingExtra && repository === extra) return Response.json({}, { status: 404 });
+      if (state.rejected === repository.full_name) return Response.json({}, { status: 401 });
       if (state.rateLimit === repository.full_name) {
-        return Response.json({}, { status: 429, headers: { "retry-after": "1" } });
+        return Response.json({}, { status: 429, headers: { "retry-after": String(state.retryAfter ?? 1) } });
       }
       const branch = state.branch ?? repository.default_branch;
       if (url.pathname.endsWith("/commits")) {

@@ -51,7 +51,7 @@ export default async function RepositoryPage({ params, searchParams }: {
       </nav>
       {section === "notes" ? <RepositoryNotes repositoryId={id} notes={repositoryNotes(id)} /> :
       section === "stack" ? <RepositoryStack repositoryId={id} detected={detected} overrides={stacks?.overrides.get(id)}
-        lastScan={sync?.message.startsWith("Stack scan") ? sync.message : undefined}
+        lastScan={sync?.status === "partial" && sync.commitState === "current" ? sync.message : undefined}
         stale={Boolean(detected && sync && (sync.commitState === "stale" || detected.sourceSha !== sync.commitSha ||
           detected.version !== detectorVersion))} /> :
       section === "setup" ? <RepositorySetup repositoryId={id} profiles={repositorySetup(id)} /> : <>
@@ -75,7 +75,7 @@ export default async function RepositoryPage({ params, searchParams }: {
           <div><dt>Last complete sync</dt><dd><LocalDate value={sync?.completedAt} fallback="Never synced" /></dd></div>
         </dl>
       </section>
-      <SyncRepository repositoryId={id} enabled={links.length > 0} latest={sync} />
+      <SyncRepository repositoryId={id} enabled={links.length > 0} latest={repository.latestSync} />
       <RepositoryCredentials repositoryId={id} links={links} />
       <RemoveRepository repositoryId={id} fullName={repository.fullName} />
       </>}

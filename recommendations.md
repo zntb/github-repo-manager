@@ -1,14 +1,14 @@
 # GitHub Repository Manager recommendations
 
-The catalogue now includes a **Needs attention** view and filters for sync status, GitHub access, and last complete sync. Next, add recovery actions for the problems surfaced there and make long-running syncs recoverable after a restart. Add cross-platform release checks in parallel so the app's documented setup and recovery paths stay reliable.
+The catalogue now includes a **Needs attention** view, sync filters, recovery actions, and a retry button scoped to the current results. Next, make long-running syncs recoverable after a restart. Add cross-platform release checks in parallel so the app's documented setup and recovery paths stay reliable.
 
 ## 1. Surface sync and connection problems
 
 **Implemented.** The **Needs attention** view shows linked repositories with partial, failed, or deferred syncs, plus repositories flagged for access review. Use **All repositories** to find local-only entries. The **Last complete sync** filter distinguishes syncs completed within the last seven days, older syncs, and repositories with no completed sync. The view and filters use local data and can be bookmarked.
 
-Give each problem an action. Show **Unlock vault** for locked sessions, **Check connection** for rejected credentials, and the next eligible retry time when GitHub supplies one. Offer **Retry visible incomplete syncs** with the selection count and preserve the filter URL afterward. Build these actions from structured failure codes so wording changes do not change behavior.
+**Implemented.** Sync recovery uses structured failure codes. **Unlock vault** appears for locked sessions, **Check connection** for rejected credentials or permissions, and rate-limited repositories show the next eligible retry time in UTC when available. **Retry visible incomplete syncs** displays the selection count, retries only matching linked repositories with incomplete syncs, and refreshes the current filter URL.
 
-**Acceptance check for recovery actions.** With GitHub unavailable, the view still loads from SQLite. Each failure shows the appropriate action. Where GitHub's response is ambiguous, ask the user to verify access or availability.
+Where GitHub's response is ambiguous, **Review access** opens the repository's credential details. Recovery actions and scoped retries are covered by [the bulk sync browser tests](e2e/bulk-sync.spec.ts).
 
 Current behavior is defined in [the catalogue page](src/app/page.tsx), [catalogue filters](src/lib/catalogue.ts), and [repository sync](src/server/github/sync.ts).
 

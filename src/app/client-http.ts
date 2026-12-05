@@ -1,3 +1,7 @@
+export class LocalApiError extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
+
 export async function localApi<T>(path: string, value?: unknown): Promise<T> {
   const origin = globalThis.location.origin;
   const url = new URL(path, origin);
@@ -18,7 +22,7 @@ export async function localApi<T>(path: string, value?: unknown): Promise<T> {
   });
   if (!response.ok) {
     const data: { error?: string } = await response.json().catch(() => ({}));
-    throw new Error(data.error ?? "The request could not be completed.");
+    throw new LocalApiError(response.status, data.error ?? "The request could not be completed.");
   }
   return response.json() as Promise<T>;
 }

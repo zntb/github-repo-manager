@@ -2,7 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { blob, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { Detection, PrimaryStack, StackEvidence, StackTag } from "../../lib/stack";
-import type { CommitState, SyncStatus } from "../../lib/sync";
+import type { CommitState, SyncFailureCode, SyncStatus } from "../../lib/sync";
 
 export const vault = sqliteTable("vault", {
   id: integer().primaryKey(),
@@ -150,6 +150,8 @@ export const syncRecords = sqliteTable("repository_sync", {
   repositoryId: text("repository_id").primaryKey().notNull().references(() => repositories.id, { onDelete: "cascade" }),
   status: text().$type<SyncStatus>().notNull(),
   message: text().notNull(),
+  failureCode: text("failure_code").$type<SyncFailureCode>(),
+  retryAt: integer("retry_at"),
   attemptedAt: text("attempted_at").notNull(),
   completedAt: text("completed_at"),
   metadataCheckedAt: text("metadata_checked_at"),
@@ -169,5 +171,7 @@ export const bulkResults = sqliteTable("bulk_sync_result", {
   position: integer().notNull(),
   status: text().$type<SyncStatus>().notNull(),
   message: text().notNull(),
+  failureCode: text("failure_code").$type<SyncFailureCode>(),
+  retryAt: integer("retry_at"),
   attemptedAt: text("attempted_at").notNull(),
 }, (table) => [check("bulk_outcome_status", sql`${table.status} in ('complete', 'partial', 'failed', 'deferred')`)]);

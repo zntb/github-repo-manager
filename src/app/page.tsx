@@ -9,6 +9,7 @@ import { database } from "@/server/db";
 import { credentials } from "@/server/db/schema";
 import { bulkSummary } from "@/server/github/bulk";
 import { BulkSync } from "./bulk-sync";
+import { SyncRecovery } from "./sync-recovery";
 import { Archive, Download, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -27,7 +28,12 @@ function RepositoryList({ entries }: { entries: CatalogueEntry[] }) {
             <TableCell role="cell"><span className="mobile-field" aria-hidden="true">Stack</span>{entry.primary}{entry.tags.length > 0 && <span className="table-tags">{entry.tags.join(", ")}</span>}</TableCell>
             <TableCell role="cell"><span className="mobile-field" aria-hidden="true">Visibility</span><Badge variant="outline">{entry.visibility}</Badge></TableCell>
             <TableCell role="cell"><span className="mobile-field" aria-hidden="true">GitHub access</span>{catalogueAccessLabels[entry.access]}</TableCell>
-            <TableCell role="cell"><span className="mobile-field" aria-hidden="true">Sync</span><Badge variant={entry.syncStatus === "complete" ? "default" : "secondary"}>{catalogueSyncLabels[entry.syncStatus]}</Badge></TableCell>
+            <TableCell role="cell">
+              <span className="mobile-field" aria-hidden="true">Sync</span>
+              <Badge variant={entry.syncStatus === "complete" ? "default" : "secondary"}>{catalogueSyncLabels[entry.syncStatus]}</Badge>
+              {entry.access !== "local" && entry.latestSync && entry.syncStatus !== "complete" &&
+                <div className="table-tags"><SyncRecovery failure={entry.latestSync} repositoryId={entry.id} /></div>}
+            </TableCell>
           </TableRow>
         ))}
       </TableBody>
@@ -43,6 +49,9 @@ export default async function CataloguePage({ searchParams }: {
   const hasConnections = Boolean(db.select({ id: credentials.id }).from(credentials).limit(1).get());
   const catalogue = loadCatalogue();
   const entries = filterCatalogue(catalogue, filters);
+  const visibleRetries = entries.filter(entry => entry.access !== "local" &&
+    (entry.syncStatus === "partial" || entry.syncStatus === "failed" || entry.syncStatus === "deferred"))
+    .map(entry => entry.id);
   const viewHref = filters.attention ? "/?view=attention" : "/";
   const accounts = new Map(catalogue.flatMap(entry => entry.accounts.map(account => [account.id, account.login] as const)));
   const owners = [...new Set(catalogue.map(entry => entry.owner))].sort();
@@ -110,17 +119,18 @@ export default async function CataloguePage({ searchParams }: {
             </div>
           </form>
           <p className="result-count" role="status">{entries.length} of {catalogue.length} {catalogue.length === 1 ? "repository" : "repositories"}</p>
-          {entries.length === 0 ? <Empty className="empty"><EmptyDescription>{filters.attention
+        </>
+      )}
+      <BulkSync hasConnections={hasConnections} linked={catalogue.filter(entry => entry.accounts.length > 0).map(entry => entry.id)}
+        summary={bulkSummary(db)} visibleRetries={visibleRetries}>
+        {catalogue.length > 0 && (entries.length === 0 ? <Empty className="empty"><EmptyDescription>{filters.attention
             ? "No repositories needing attention match these filters."
             : "No repositories match these filters."}</EmptyDescription></Empty> : filters.group ? (
             [...groupCatalogue(entries)].map(([stack, rows]) => (
               <section className="table-wrap" aria-label={stack} key={stack}><h2>{stack}</h2><RepositoryList entries={rows} /></section>
             ))
-          ) : <div className="table-wrap"><RepositoryList entries={entries} /></div>}
-        </>
-      )}
-      <BulkSync hasConnections={hasConnections} linked={catalogue.filter(entry => entry.accounts.length > 0).map(entry => entry.id)}
-        summary={bulkSummary(db)} />
+          ) : <div className="table-wrap"><RepositoryList entries={entries} /></div>)}
+      </BulkSync>
     </>
   );
 }

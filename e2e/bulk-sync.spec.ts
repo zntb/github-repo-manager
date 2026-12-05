@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import type { SyncOutcome } from "../src/lib/sync";
 import { fixtureCredential, fixtureImport, fixturePassphrase, fixturePost, githubState, seedRepository } from "./data";
 import { test } from "./setup";
 
@@ -39,7 +40,9 @@ test("shows bulk outcomes, defers rate-limited work, and retries incomplete resu
   await expect(filters.getByLabel("Last complete sync")).toHaveValue("never");
   await filters.getByRole("link", { name: "Clear" }).click();
   await expect(catalogue.getByRole("rowheader")).toHaveText(["alpha/extra", "beta/public"]);
-  await views.getByRole("link", { name: "All repositories" }).click();
+  const allRepositories = views.getByRole("link", { name: "All repositories" });
+  await allRepositories.click();
+  await expect(allRepositories).toHaveAttribute("aria-current", "page");
   await filters.getByLabel("GitHub access").selectOption("local");
   await filters.getByRole("button", { name: "Apply" }).click();
   await expect(catalogue.getByRole("rowheader")).toHaveText(["alpha/local"]);
@@ -85,11 +88,69 @@ test("discovers all connected accounts from an empty catalogue and flags unavail
   await expect(bulk.getByRole("listitem").filter({ hasText: "alpha/extra" }))
     .toContainText("Review needed. GitHub could not confirm access or availability with any linked credential.");
   await expect(catalogue.getByRole("link", { name: "alpha/extra" })).toBeVisible();
-  await page.getByRole("link", { name: "Needs attention" }).click();
+  const needsAttention = page.getByRole("link", { name: "Needs attention" });
+  await needsAttention.click();
+  await expect(needsAttention).toHaveAttribute("aria-current", "page");
   const filters = page.getByRole("form", { name: "Filter repositories" });
   await filters.getByLabel("GitHub access").selectOption("review");
   await filters.getByLabel("Last complete sync").selectOption("recent");
   await filters.getByRole("button", { name: "Apply" }).click();
   await expect(catalogue.getByRole("rowheader")).toHaveText(["alpha/extra"]);
   await expect(catalogue.getByRole("cell", { name: "Review needed" })).toBeVisible();
+});
+
+test("shows sync recovery actions and retries only visible incomplete repositories", async ({ app, page }) => {
+  await fixturePost(page.request, app.origin, "/api/vault", { action: "create", passphrase: fixturePassphrase });
+  const alpha = await fixtureCredential(page.request, app.origin);
+  const [beta] = (await fixturePost<Array<{ id: string; label: string }>>(page.request, app.origin, "/api/credentials", {
+    ownerKind: "personal", label: "Beta", resourceOwner: "beta", token: "github_pat_fixture_beta",
+  })).filter(credential => credential.label === "Beta");
+  await fixtureImport(page.request, app.origin, alpha);
+  await fixtureImport(page.request, app.origin, alpha, "alpha/extra", "node-extra");
+  await fixtureImport(page.request, app.origin, beta.id, "beta/public", "node-beta");
+  await page.goto(app.origin);
+  const table = page.getByRole("table", { name: "Repositories" });
+  const pathFor = async (name: string) => {
+    const path = await table.getByRole("link", { name }).getAttribute("href");
+    if (!path) throw new Error(`Missing repository path for ${name}`);
+    return path;
+  };
+  const corePath = await pathFor("alpha/core");
+  const idFromPath = (path: string) => decodeURIComponent(path.slice("/repositories/".length));
+  const coreId = idFromPath(corePath);
+  const extraId = idFromPath(await pathFor("alpha/extra"));
+  const betaId = idFromPath(await pathFor("beta/public"));
+  await githubState(app.path, { partialFor: "alpha/core", rejected: "alpha/extra", rateLimit: "beta/public", retryAfter: 120 });
+  const sync = (repositoryId: string) => fixturePost<SyncOutcome>(page.request, app.origin, "/api/sync", { repositoryId });
+  await expect(sync(coreId)).resolves.toMatchObject({ status: "partial", failureCode: "scan-partial" });
+  await expect(sync(extraId)).resolves.toMatchObject({ status: "failed", failureCode: "auth" });
+  const limited = await sync(betaId);
+  expect(limited).toMatchObject({ status: "deferred", failureCode: "rate-limit", retryAt: expect.any(Number) });
+
+  await page.goto(`${app.origin}/?view=attention`);
+  await expect(table.getByRole("link", { name: "Review stack scan" })).toHaveAttribute("href", `${corePath}?section=stack`);
+  await expect(table.getByRole("link", { name: "Check connection" })).toHaveAttribute("href", "/connections");
+  await expect(table.getByText("Next eligible retry")).toBeVisible();
+  await expect(table.locator("time")).toHaveAttribute("datetime", new Date(limited.retryAt!).toISOString());
+  await expect(page.getByRole("button", { name: "Retry visible incomplete syncs (3)" })).toBeVisible();
+
+  const url = `${app.origin}/?view=attention&search=alpha%2Fcore`;
+  await page.goto(url);
+  const retry = page.getByRole("button", { name: "Retry visible incomplete syncs (1)" });
+  await fixturePost(page.request, app.origin, "/api/vault", { action: "lock" });
+  await retry.click();
+  const unlock = page.getByRole("alert").getByRole("link", { name: "Unlock vault" });
+  await expect(unlock).toHaveAttribute("href", "/vault");
+  await expect(page).toHaveURL(url);
+
+  await fixturePost(page.request, app.origin, "/api/vault", { action: "unlock", passphrase: fixturePassphrase });
+  await githubState(app.path, {});
+  const request = page.waitForRequest(item => item.url().endsWith("/api/sync") && item.method() === "POST");
+  await retry.click();
+  expect((await request).postDataJSON()).toEqual({ action: "bulk", ids: [coreId] });
+  await expect(page.getByText("1 of 1 repositories synced successfully.")).toBeVisible();
+  await expect(page).toHaveURL(url);
+  await expect(page.getByText("No repositories needing attention match these filters.")).toBeVisible();
+  await page.goto(`${app.origin}/?view=attention`);
+  await expect(table.getByRole("rowheader")).toHaveText(["alpha/extra", "beta/public"]);
 });

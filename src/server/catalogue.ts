@@ -2,7 +2,6 @@ import "server-only";
 import { eq } from "drizzle-orm";
 import type { CatalogueEntry } from "../lib/catalogue";
 import { effectiveStack } from "../lib/stack";
-import { accessReviewMessage } from "../lib/sync";
 import { database } from "./db";
 import { accounts, bulkResults, credentials, repositories, repositoryCredentials } from "./db/schema";
 import { stackRecords } from "./stack";
@@ -34,13 +33,17 @@ export function loadCatalogue(id?: string): CatalogueEntry[] {
     const latest = bulkResult && (!sync || bulkResult.attemptedAt > sync.attemptedAt) ? bulkResult : sync;
     let access: CatalogueEntry["access"] = "local";
     if (linked.some(link => link.access === "available")) access = "observed";
-    else if (linked.length) access = sync?.message === accessReviewMessage &&
+    else if (linked.length) access = sync?.failureCode === "access-review" &&
       linked.every(link => link.access === "unavailable") ? "review" : "unconfirmed";
     return {
       ...row,
       ...effectiveStack(stacks.detected.get(row.id), stacks.overrides.get(row.id)),
       access,
       syncStatus: latest?.status ?? "never",
+      latestSync: latest && {
+        repositoryId: row.id, status: latest.status, message: latest.message, attemptedAt: latest.attemptedAt,
+        failureCode: latest.failureCode, retryAt: latest.retryAt,
+      },
       lastCompleteSyncAt: sync?.completedAt ?? null,
       accounts: [...new Map(linked.map(link => [link.account, { id: link.account, login: link.login }])).values()],
     };

@@ -30,7 +30,7 @@ export function RepositoryCredentials({ repositoryId, links }: { repositoryId: s
     finally { setPending(false); }
   }
 
-  return <section className="panel" aria-label="Repository credentials">
+  return <section id="repository-credentials" className="panel" aria-label="Repository credentials">
     <h2>Repository credentials</h2>
     {!links.length ? <p>This repository is available locally.</p> : <>
       <ul className="record-list">

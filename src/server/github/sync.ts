@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, count, desc, eq } from "drizzle-orm";
 import type { RemoteRepository } from "../../lib/repository";
 import type { Detection } from "../../lib/stack";
-import { accessReviewMessage, type CommitSnapshot, type SyncOutcome, type SyncStatus } from "../../lib/sync";
+import { accessReviewMessage, type CommitSnapshot, type SyncFailureCode, type SyncOutcome, type SyncStatus } from "../../lib/sync";
 import { type AppDatabase } from "../db";
 import { credentials, detections, repositories, repositoryCredentials, syncRecords, validators } from "../db/schema";
 import { RequestError } from "../http";
@@ -80,6 +80,7 @@ function writeSnapshots(db: AppDatabase, initial: RemoteRepository & { id: strin
       throw new RequestError(409, "Repository metadata changed during refresh. Try again.");
     }
     let unavailable = 0;
+    let earliestRetry: number | null = null;
     for (const observation of attempts) {
       const { id, revision, result } = observation;
       const credential = tx.select({ revision: credentials.revision }).from(credentials).where(eq(credentials.id, id)).get();
@@ -98,6 +99,7 @@ function writeSnapshots(db: AppDatabase, initial: RemoteRepository & { id: strin
       if (failure?.code === "rate-limit") {
         const delay = failure.retryAt ?? Date.now() + 60_000;
         tx.update(credentials).set({ rateLimitedUntil: delay }).where(eq(credentials.id, id)).run();
+        if (failure.retryAt !== undefined) earliestRetry = Math.min(earliestRetry ?? failure.retryAt, failure.retryAt);
       }
       for (const entry of observation.validation) {
         tx.insert(validators).values({ ...entry, repositoryId, credentialId: id, credentialRevision: revision })
@@ -112,6 +114,9 @@ function writeSnapshots(db: AppDatabase, initial: RemoteRepository & { id: strin
       staged?.error?.code === "rate-limit" ? "deferred" : "failed";
     const needsReview = status === "failed" && unavailable > 0 && unavailable === tx.select({ total: count() })
       .from(repositoryCredentials).where(eq(repositoryCredentials.repositoryId, repositoryId)).get()?.total;
+    const failureCode: SyncFailureCode | null = complete ? null : needsReview ? "access-review" :
+      staged?.error?.code ?? staged?.scanFailure?.code ?? (staged?.scanPartialReason ? "scan-partial" : "local-error");
+    const retryAt = failureCode === "rate-limit" ? earliestRetry : null;
     const message = complete ? staged.commit === null ? "GitHub confirmed the repository is empty." : "Repository refreshed." :
       needsReview ? accessReviewMessage :
       staged?.scanPartialReason ? `Stack scan was partial. ${staged.scanPartialReason}` :
@@ -125,7 +130,7 @@ function writeSnapshots(db: AppDatabase, initial: RemoteRepository & { id: strin
       }
     }
     const update: Omit<typeof syncRecords.$inferInsert, "repositoryId"> = {
-      status, message, attemptedAt, completedAt: complete ? at : existing?.completedAt,
+      status, message, failureCode, retryAt, attemptedAt, completedAt: complete ? at : existing?.completedAt,
       metadataCheckedAt: staged?.metadata ? at : existing?.metadataCheckedAt,
       commitCheckedAt: commitVerified ? at : existing?.commitCheckedAt,
       commitState: commitVerified ? staged.commit ? "current" : "empty" :
@@ -136,7 +141,7 @@ function writeSnapshots(db: AppDatabase, initial: RemoteRepository & { id: strin
       commitUrl: commitVerified ? staged.commit?.url ?? null : existing?.commitUrl,
     };
     tx.insert(syncRecords).values({ repositoryId, ...update }).onConflictDoUpdate({ target: syncRecords.repositoryId, set: update }).run();
-    return { repositoryId, status, message, attemptedAt };
+    return { repositoryId, status, message, failureCode, retryAt, attemptedAt };
   });
 }
 

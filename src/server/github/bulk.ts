@@ -13,6 +13,7 @@ const running = state.repositoryManagerBulk ??= new WeakSet();
 export function bulkSummary(db: AppDatabase) {
   return db.select({
     repositoryId: bulkResults.repositoryId, status: bulkResults.status, message: bulkResults.message,
+    failureCode: bulkResults.failureCode, retryAt: bulkResults.retryAt,
     attemptedAt: bulkResults.attemptedAt, fullName: repositories.fullName,
   }).from(bulkResults).innerJoin(repositories, eq(repositories.id, bulkResults.repositoryId))
     .orderBy(bulkResults.position, repositories.fullName, repositories.id).all();
@@ -31,7 +32,9 @@ export async function bulkSync(db: AppDatabase, key: () => Buffer, requested?: s
     for (const { id } of chosen) {
       try { outcomes.push(await syncRepository(db, id, key)); }
       catch (error) {
-        outcomes.push({ repositoryId: id, status: error instanceof RequestError && error.status === 423 ? "deferred" : "failed",
+        const locked = error instanceof RequestError && error.status === 423;
+        outcomes.push({ repositoryId: id, status: locked ? "deferred" : "failed",
+          failureCode: locked ? "vault-locked" : "local-error",
           message: error instanceof RequestError ? error.message : "The repository could not be refreshed.",
           attemptedAt: new Date().toISOString() });
       }

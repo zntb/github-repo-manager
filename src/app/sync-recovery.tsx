@@ -1,0 +1,36 @@
+import Link from "next/link";
+import type { SyncFailure } from "@/lib/sync";
+
+const retryDate = new Intl.DateTimeFormat("en", {
+  dateStyle: "medium", timeStyle: "medium", timeZone: "UTC",
+});
+
+export function SyncRecovery({ failure, repositoryId, overview = false }: {
+  failure: SyncFailure;
+  repositoryId?: string;
+  overview?: boolean;
+}) {
+  const repositoryHref = repositoryId && `/repositories/${encodeURIComponent(repositoryId)}`;
+  switch (failure.failureCode) {
+    case "vault-locked":
+      return <Link href="/vault">Unlock vault</Link>;
+    case "auth":
+    case "permission":
+      return <Link href="/connections">Check connection</Link>;
+    case "access-review":
+    case "unavailable":
+      if (repositoryHref) return <Link href={`${repositoryHref}#repository-credentials`}>Review access</Link>;
+      break;
+    case "scan-partial":
+      if (repositoryHref) return <Link href={`${repositoryHref}?section=stack`}>Review stack scan</Link>;
+      break;
+    case "rate-limit": {
+      const date = failure.retryAt == null ? null : new Date(failure.retryAt);
+      if (date && Number.isFinite(date.getTime())) {
+        return <span>Next eligible retry <time dateTime={date.toISOString()}>{retryDate.format(date)} UTC</time></span>;
+      }
+      break;
+    }
+  }
+  return repositoryHref && !overview ? <Link href={`${repositoryHref}#sync-heading`}>Review sync</Link> : null;
+}
