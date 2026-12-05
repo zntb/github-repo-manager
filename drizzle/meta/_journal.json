@@ -9,6 +9,7 @@
     { "idx": 4, "version": "6", "when": 1796100000004, "tag": "0004_validators", "breakpoints": true },
     { "idx": 5, "version": "6", "when": 1796100000005, "tag": "0005_sync", "breakpoints": true },
     { "idx": 6, "version": "6", "when": 1796100000006, "tag": "0006_bulk_sync", "breakpoints": true },
-    { "idx": 7, "version": "6", "when": 1796100000007, "tag": "0007_sync_recovery", "breakpoints": true }
+    { "idx": 7, "version": "6", "when": 1796100000007, "tag": "0007_sync_recovery", "breakpoints": true },
+    { "idx": 8, "version": "6", "when": 1796100000008, "tag": "0008_bulk_runs", "breakpoints": true }
   ]
 }

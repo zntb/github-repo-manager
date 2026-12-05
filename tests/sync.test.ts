@@ -5,7 +5,7 @@ import type { RemoteRepository } from "../src/lib/repository";
 import { openDatabase } from "../src/server/db";
 import { accounts, credentials, repositories, repositoryCredentials, secrets, syncRecords, validators } from "../src/server/db/schema";
 import { GitHubClient, GitHubFailure } from "../src/server/github/client";
-import { bulkSync } from "../src/server/github/bulk";
+import { bulkState, cancelBulk, processBulk, startBulk } from "../src/server/github/bulk";
 import { readSnapshots, syncRepository } from "../src/server/github/sync";
 import { RequestError } from "../src/server/http";
 import { repositoryLocalAction, repositoryNotes } from "../src/server/repository-local";
@@ -147,10 +147,17 @@ test("persists the earliest retry time and clears the failure after a successful
   } finally { client.close(); }
 });
 
-test("records a structured vault deferral for work stopped during bulk sync", async () => {
+test("keeps locked bulk work pending and blocks another run until cancellation", async () => {
   const { orm, client } = seed();
   try {
-    const result = await bulkSync(orm, () => { throw new RequestError(423, "Different error wording"); }, ["local"]);
-    expect(result.summary).toMatchObject([{ repositoryId: "local", status: "deferred", failureCode: "vault-locked" }]);
+    const id = startBulk(orm, "selected", ["local"]);
+    await processBulk(orm, id, () => { throw new RequestError(423, "Different error wording"); });
+    expect(bulkState(orm)).toMatchObject({
+      run: { id, status: "paused", pauseReason: "vault-locked", total: 1, processed: 0 },
+      summary: [],
+    });
+    expect(() => startBulk(orm, "linked")).toThrow("unfinished work");
+    cancelBulk(orm, id);
+    expect(bulkState(orm).run).toMatchObject({ status: "cancelled", processed: 0 });
   } finally { client.close(); }
 });

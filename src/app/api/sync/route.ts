@@ -1,23 +1,39 @@
+import { after } from "next/server";
 import { database } from "@/server/db";
-import { bulkSync } from "@/server/github/bulk";
+import { bulkState, cancelBulk, processBulk, resumeBulk, startBulk } from "@/server/github/bulk";
 import { syncRepository } from "@/server/github/sync";
 import { json, localRoute, readObject, RequestError } from "@/server/http";
 import { requireVault } from "@/server/vault";
+import { cookieName, vaultSessions } from "@/server/vault/sessions";
+
+export const GET = localRoute(() => json(bulkState(database())));
 
 export const POST = localRoute(async (request) => {
-  const { repositoryId, action, ids } = await readObject(request);
-  if (action === "bulk" || action === "connections") {
+  const { repositoryId, action, ids, runId, visible } = await readObject(request);
+  if (action === "cancel" || action === "resume") {
+    if (typeof runId !== "string" || !runId || runId.length > 128) throw new RequestError(400, "Select a bulk sync run.");
+  }
+  if (action === "cancel") {
+    cancelBulk(database(), runId as string);
+    return json(bulkState(database()));
+  }
+  if (action === "bulk" || action === "connections" || action === "resume") {
     if (action === "connections" && ids !== undefined) throw new RequestError(400, "Connection sync checks all connected accounts.");
     if (ids !== undefined && (!Array.isArray(ids) || !ids.length || ids.length > 10_000 ||
       ids.some(id => typeof id !== "string" || !id || id.length > 128))) {
       throw new RequestError(400, "Select a valid set of repositories to retry.");
     }
+    const token = request.cookies.get(cookieName)?.value;
     const session = requireVault(request);
-    const result = await bulkSync(database(), () => {
-      if (requireVault(request) !== session) throw new RequestError(423, "Unlock the vault and try again.");
+    const db = database();
+    const id = action === "resume" ? runId as string :
+      startBulk(db, action === "connections" ? "connections" : ids ? visible === true ? "visible" : "selected" : "linked", ids);
+    if (action === "resume") resumeBulk(db, id);
+    after(() => processBulk(db, id, () => {
+      if (vaultSessions.get(token) !== session) throw new RequestError(423, "Unlock the vault and resume bulk sync.");
       return session.key;
-    }, ids, action === "connections");
-    return json(result.discovery ? { ...result.discovery, outcomes: result.outcomes } : result.summary);
+    }));
+    return json(bulkState(db), 202);
   }
   if (typeof repositoryId !== "string" || !repositoryId) throw new RequestError(400, "Select a repository to sync.");
   requireVault(request);

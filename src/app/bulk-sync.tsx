@@ -4,68 +4,85 @@ import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
-import { isAmbiguousAccess, syncLabels, type ConnectionSyncResult, type SyncOutcome } from "@/lib/sync";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { isAmbiguousAccess, syncLabels, type BulkState } from "@/lib/sync";
 import { LocalApiError, localApi } from "./client-http";
 import { PostForm } from "./post-form";
 import { SyncRecovery } from "./sync-recovery";
 
-export function BulkSync({ hasConnections, linked, summary, visibleRetries, children }: {
+const pauseMessages = {
+  "vault-locked": "Unlock the vault, then resume the pending work.",
+  interrupted: "The server stopped during this run. Unlock the vault if needed, then resume.",
+  "local-error": "A local error interrupted the run. Resume to try the pending work again.",
+};
+
+export function BulkSync({ hasConnections, linked, initial, visibleRetries, children }: {
   hasConnections: boolean;
   linked: string[];
-  summary: Array<SyncOutcome & { fullName: string }>;
+  initial: BulkState;
   visibleRetries: string[];
   children: ReactNode;
 }) {
   const router = useRouter();
+  const [bulk, setBulk] = useState(initial);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<{ message: string; locked: boolean }>();
-  const [visibleRun, setVisibleRun] = useState(false);
-  const [result, setResult] = useState<{
-    total: number;
-    completed: number;
-    locked: boolean;
-    discovery?: Omit<ConnectionSyncResult, "outcomes">;
-  }>();
-  const succeeded = result && result.completed === result.total && !result.discovery?.discoveryErrors.length;
-  const retries = summary.filter(item => item.status !== "complete" && linked.includes(item.repositoryId))
+  const [error, setError] = useState<{ message: string; locked: boolean; visible: boolean }>();
+  const { run, summary } = bulk;
+  const running = run?.status === "running";
+  const active = running || run?.status === "paused";
+  const visible = run?.mode === "visible" || error?.visible;
+  const shouldWatch = hasConnections || active || summary.length > 0;
+  const lastRefresh = useRef(initial.run);
+  const linkedIds = new Set(linked);
+  const retries = summary.filter(item => item.status !== "complete" && linkedIds.has(item.repositoryId))
     .map(item => item.repositoryId);
 
-  async function run(action: "bulk" | "connections", ids?: string[], visible = false) {
+  useEffect(() => {
+    if (!shouldWatch || pending) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function poll() {
+      try {
+        const updated = await localApi<BulkState>("/api/sync");
+        if (!stopped) setBulk(updated);
+      } catch {
+        // Retry the status request when the local server is reachable again.
+      } finally {
+        if (!stopped) timer = setTimeout(poll, running ? 450 : 1800);
+      }
+    }
+    timer = setTimeout(poll, running ? 450 : 1800);
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [pending, running, shouldWatch]);
+
+  useEffect(() => {
+    const previous = lastRefresh.current;
+    lastRefresh.current = run;
+    if (run && run.status !== "running" && (previous?.id !== run.id || previous.status !== run.status)) router.refresh();
+  }, [router, run]);
+
+  async function submit(action: "bulk" | "connections" | "resume" | "cancel", ids?: string[], scoped = false) {
     setPending(true);
-    setVisibleRun(visible);
     setError(undefined);
-    setResult(undefined);
     try {
-      const discovery = action === "connections"
-        ? await localApi<ConnectionSyncResult>("/api/sync", { action })
-        : undefined;
-      const outcomes = discovery?.outcomes ?? await localApi<SyncOutcome[]>("/api/sync", { action, ids });
-      const requested = ids && new Set(ids);
-      const attempted = requested ? outcomes.filter(outcome => requested.has(outcome.repositoryId)) : outcomes;
-      setResult({
-        total: attempted.length,
-        completed: attempted.filter(outcome => outcome.status === "complete").length,
-        locked: attempted.some(outcome => outcome.failureCode === "vault-locked"),
-        discovery,
+      const updated = await localApi<BulkState>("/api/sync", {
+        action, ids, visible: scoped || undefined, runId: action === "cancel" || action === "resume" ? run?.id : undefined,
       });
-    }
-    catch (error) {
+      setBulk(updated);
+    } catch (error) {
       setError({ message: error instanceof Error ? error.message : "The bulk sync failed.",
-        locked: error instanceof LocalApiError && error.status === 423 });
-    }
-    finally { setPending(false); router.refresh(); }
+        locked: error instanceof LocalApiError && error.status === 423, visible: scoped });
+    } finally { setPending(false); }
   }
 
+  const succeeded = run?.status === "completed" && run.completed === run.total && !run.discovery.errors.length;
   const feedback = <>
-    {result && <Alert role={succeeded ? "status" : "alert"} variant={succeeded ? "default" : "destructive"}>
+    {run?.status === "completed" && <Alert role={succeeded ? "status" : "alert"} variant={succeeded ? "default" : "destructive"}>
       <AlertTitle>{succeeded ? "Bulk sync completed successfully" : "Bulk sync incomplete"}</AlertTitle>
       <AlertDescription>
-        <p>{result.completed} of {result.total} repositories synced successfully.</p>
-        {result.locked && <SyncRecovery failure={{ failureCode: "vault-locked" }} />}
-        {result.discovery && <p>New repositories added to the catalogue: {result.discovery.added}.</p>}
-        {result.discovery?.discoveryErrors.map((failure, index) =>
-          <p key={index}>{failure.connection} — {failure.message}</p>)}
+        <p>{run.completed} of {run.total} repositories synced successfully.</p>
+        {run.mode === "connections" && <p>New repositories added to the catalogue: {run.discovery.added}.</p>}
+        {run.discovery.errors.map(problem => <p key={problem.connection}>{problem.connection} — {problem.message}</p>)}
       </AlertDescription>
     </Alert>}
     {error && <Alert variant="destructive">
@@ -77,48 +94,71 @@ export function BulkSync({ hasConnections, linked, summary, visibleRetries, chil
     </Alert>}
   </>;
 
-  if (!hasConnections && !summary.length) return children;
+  if (!shouldWatch && !run && !error) return children;
   return <>
     {visibleRetries.length > 0 && <PostForm className="mb-3" onSubmit={(event) => {
       event.preventDefault();
-      void run("bulk", visibleRetries, true);
-    }}><Button type="submit" variant="outline" disabled={pending}>
+      void submit("bulk", visibleRetries, true);
+    }}><Button type="submit" variant="outline" disabled={pending || active}>
       Retry visible incomplete syncs ({visibleRetries.length})
     </Button></PostForm>}
-    {visibleRun && <div className="mb-3">{pending ? <p role="status">Retrying visible repositories…</p> : feedback}</div>}
+    {visible && <div className="mb-3">{feedback}</div>}
     {children}
     <section className="panel bulk-panel" aria-labelledby="bulk-heading" tabIndex={0}>
-    <div className="section-heading">
-      <h2 id="bulk-heading">Bulk sync</h2>
-      {linked.length > 0 && <PostForm className="inline-actions" onSubmit={(event) => {
-        event.preventDefault();
-        void run("bulk");
-      }}>
-        <Button type="submit" disabled={pending}>{pending ? "Syncing repositories…" : "Sync all linked repositories"}</Button>
-      </PostForm>}
-      {hasConnections && <PostForm className="inline-actions" onSubmit={(event) => {
-        event.preventDefault();
-        void run("connections");
-      }}>
-        <Button type="submit" variant="outline" disabled={pending}>Discover and sync all connections</Button>
-        <Link href="/vault">Vault</Link>
-      </PostForm>}
-    </div>
-    {!visibleRun && feedback}
-    {summary.length > 0 && <>
-      <ul className="record-list">
-        {summary.map(result => <li key={result.repositoryId}>
-          <Link href={`/repositories/${encodeURIComponent(result.repositoryId)}`}>{result.fullName}</Link>
-          <strong>{syncLabels[result.status]}</strong><span>{result.message}</span>
-          {isAmbiguousAccess(result.failureCode) && linked.includes(result.repositoryId) &&
-            <SyncRecovery failure={result} repositoryId={result.repositoryId} />}
-        </li>)}
-      </ul>
-      {retries.length > 0 && <PostForm onSubmit={(event) => {
-        event.preventDefault();
-        void run("bulk", retries);
-      }}><Button type="submit" variant="outline" disabled={pending}>Retry incomplete syncs</Button></PostForm>}
-    </>}
+      <div className="section-heading">
+        <h2 id="bulk-heading">Bulk sync</h2>
+        {linked.length > 0 && <PostForm className="inline-actions" onSubmit={(event) => {
+          event.preventDefault();
+          void submit("bulk");
+        }}>
+          <Button type="submit" disabled={pending || active}>Sync all linked repositories</Button>
+        </PostForm>}
+        {hasConnections && <PostForm className="inline-actions" onSubmit={(event) => {
+          event.preventDefault();
+          void submit("connections");
+        }}>
+          <Button type="submit" variant="outline" disabled={pending || active}>Discover and sync all connections</Button>
+          <Link href="/vault">Vault</Link>
+        </PostForm>}
+      </div>
+      {(active || run?.status === "cancelled") && run && <div className="my-3 flex flex-col gap-2">
+        <p role="status">
+          {run.status === "paused" && "Bulk sync paused. "}
+          {run.status === "cancelled" && "Bulk sync cancelled. "}
+          {run.phase === "discovery"
+            ? <>{run.discovery.processed} of {run.discovery.total} connections checked.</>
+            : <>{run.processed} of {run.total} repositories processed.</>}
+          {run.current && !run.cancelRequested && <> Processing {run.current}.</>}
+          {running && run.cancelRequested && " Cancelling after the current item."}
+        </p>
+        {run.pauseReason && <p>{pauseMessages[run.pauseReason]}</p>}
+        {active && <div className="inline-actions">
+          {run.status === "paused" && <>
+            <PostForm onSubmit={(event) => { event.preventDefault(); void submit("resume"); }}>
+              <Button type="submit" disabled={pending}>Resume bulk sync</Button>
+            </PostForm>
+            {run.pauseReason !== "local-error" && !error?.locked && <SyncRecovery failure={{ failureCode: "vault-locked" }} />}
+          </>}
+          <PostForm onSubmit={(event) => { event.preventDefault(); void submit("cancel"); }}>
+            <Button type="submit" variant="outline" disabled={pending || run.cancelRequested}>Cancel bulk sync</Button>
+          </PostForm>
+        </div>}
+      </div>}
+      {!visible && feedback}
+      {summary.length > 0 && <>
+        <ul className="record-list">
+          {summary.map(result => <li key={result.repositoryId}>
+            <Link href={`/repositories/${encodeURIComponent(result.repositoryId)}`}>{result.fullName}</Link>
+            <strong>{syncLabels[result.status]}</strong><span>{result.message}</span>
+            {isAmbiguousAccess(result.failureCode) && linkedIds.has(result.repositoryId) &&
+              <SyncRecovery failure={result} repositoryId={result.repositoryId} />}
+          </li>)}
+        </ul>
+        {retries.length > 0 && <PostForm onSubmit={(event) => {
+          event.preventDefault();
+          void submit("bulk", retries);
+        }}><Button type="submit" variant="outline" disabled={pending || active}>Retry incomplete syncs</Button></PostForm>}
+      </>}
     </section>
   </>;
 }

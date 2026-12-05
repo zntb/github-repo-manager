@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import type { SyncOutcome } from "../src/lib/sync";
+import type { BulkState, SyncOutcome } from "../src/lib/sync";
 import { fixtureCredential, fixtureImport, fixturePassphrase, fixturePost, githubState, seedRepository } from "./data";
 import { test } from "./setup";
 
@@ -173,10 +173,83 @@ test("shows sync recovery actions and retries only visible incomplete repositori
   await githubState(app.path, {});
   const request = page.waitForRequest(item => item.url().endsWith("/api/sync") && item.method() === "POST");
   await retry.click();
-  expect((await request).postDataJSON()).toEqual({ action: "bulk", ids: [coreId] });
+  expect((await request).postDataJSON()).toEqual({ action: "bulk", ids: [coreId], visible: true });
   await expect(page.getByText("1 of 1 repositories synced successfully.")).toBeVisible();
   await expect(page).toHaveURL(url);
   await expect(page.getByText("No repositories needing attention match these filters.")).toBeVisible();
   await page.goto(`${app.origin}/?view=attention`);
   await expect(table.getByRole("rowheader")).toHaveText(["alpha/extra", "beta/public"]);
+});
+
+test("recovers a bulk run after restart and resumes only its saved pending work", async ({ app, page }) => {
+  await fixturePost(page.request, app.origin, "/api/vault", { action: "create", passphrase: fixturePassphrase });
+  const alpha = await fixtureCredential(page.request, app.origin);
+  await fixtureImport(page.request, app.origin, alpha);
+  await fixtureImport(page.request, app.origin, alpha, "alpha/extra", "node-extra");
+  await githubState(app.path, { commitDelay: 9000, delayFor: "alpha/extra" });
+  await page.goto(app.origin);
+  const panel = page.getByRole("region", { name: "Bulk sync" });
+  const otherTab = await page.context().newPage();
+  await otherTab.goto(app.origin);
+  await panel.getByRole("button", { name: "Sync all linked repositories" }).click();
+  await expect(panel.getByRole("status")).toContainText("1 of 2 repositories processed.");
+  await expect(otherTab.getByRole("region", { name: "Bulk sync" }).getByRole("status"))
+    .toContainText("1 of 2 repositories processed.");
+  const duplicate = await otherTab.request.post(`${app.origin}/api/sync`, {
+    headers: { origin: app.origin }, data: { action: "bulk" },
+  });
+  expect(duplicate.status()).toBe(409);
+  const state = async () => (await page.request.get(`${app.origin}/api/sync`)).json() as Promise<BulkState>;
+  const checkpoint = await state();
+  expect(checkpoint.run).toMatchObject({ status: "running", total: 2, processed: 1 });
+  expect(checkpoint.summary).toMatchObject([{ fullName: "alpha/core", status: "complete" }]);
+  await page.goto(`${app.origin}/connections`);
+  await app.restart();
+  await githubState(app.path, { rejected: "alpha/core" });
+  await page.goto(app.origin);
+  await expect(panel.getByRole("status")).toContainText("Bulk sync paused. 1 of 2 repositories processed.");
+  await expect(panel.getByRole("link", { name: "Unlock vault" })).toBeVisible();
+  await expect(panel.getByRole("listitem").filter({ hasText: "alpha/core" })).toContainText("Complete");
+  await fixturePost(page.request, app.origin, "/api/vault", { action: "unlock", passphrase: fixturePassphrase });
+  await panel.getByRole("button", { name: "Resume bulk sync" }).click();
+  await expect(panel.getByRole("status")).toContainText("2 of 2 repositories synced successfully.");
+  const finished = await state();
+  expect(finished.run).toMatchObject({ id: checkpoint.run?.id, status: "completed", processed: 2 });
+  expect(finished.summary[0]).toEqual(checkpoint.summary[0]);
+  expect(finished.summary[1]).toMatchObject({ fullName: "alpha/extra", status: "complete" });
+  await otherTab.close();
+});
+
+test("pauses on vault expiry and cancels pending work at the next repository boundary", async ({ app, page }) => {
+  await fixturePost(page.request, app.origin, "/api/vault", { action: "create", passphrase: fixturePassphrase });
+  const alpha = await fixtureCredential(page.request, app.origin);
+  await fixtureImport(page.request, app.origin, alpha);
+  await fixtureImport(page.request, app.origin, alpha, "alpha/extra", "node-extra");
+  await fixtureImport(page.request, app.origin, alpha, "alpha/hidden", "node-hidden");
+  await githubState(app.path, { commitDelay: 2000, delayFor: "alpha/core" });
+  await page.goto(app.origin);
+  const panel = page.getByRole("region", { name: "Bulk sync" });
+  await panel.getByRole("button", { name: "Sync all linked repositories" }).click();
+  await expect(panel.getByRole("status")).toContainText("Processing alpha/core.");
+  await app.advance(10 * 60_000 + 1000);
+  await expect(panel.getByRole("status")).toContainText("Bulk sync paused.");
+  await expect(panel.getByRole("link", { name: "Unlock vault" })).toBeVisible();
+  const state = async () => (await page.request.get(`${app.origin}/api/sync`)).json() as Promise<BulkState>;
+  const paused = await state();
+  expect(paused.run).toMatchObject({ status: "paused", pauseReason: "vault-locked", total: 3 });
+  expect(paused.run!.processed).toBeLessThan(3);
+
+  await githubState(app.path, { commitDelay: 2500 });
+  await fixturePost(page.request, app.origin, "/api/vault", { action: "unlock", passphrase: fixturePassphrase });
+  await panel.getByRole("button", { name: "Resume bulk sync" }).click();
+  await expect(panel.getByRole("status")).toContainText("Processing alpha/");
+  await panel.getByRole("button", { name: "Cancel bulk sync" }).click();
+  await expect(panel.getByRole("status")).toContainText("Bulk sync cancelled.");
+  const cancelled = await state();
+  expect(cancelled.run).toMatchObject({ id: paused.run?.id, status: "cancelled" });
+  expect(cancelled.run!.processed).toBeLessThan(3);
+  expect(cancelled.summary.some(item => item.fullName === "alpha/hidden")).toBe(false);
+  await page.reload();
+  await expect(panel.getByRole("status")).toContainText("Bulk sync cancelled.");
+  await expect(panel.getByRole("button", { name: "Sync all linked repositories" })).toBeEnabled();
 });

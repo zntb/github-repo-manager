@@ -2,7 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { blob, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { Detection, PrimaryStack, StackEvidence, StackTag } from "../../lib/stack";
-import type { CommitState, SyncFailureCode, SyncStatus } from "../../lib/sync";
+import type { BulkItemResult, BulkMode, BulkPauseReason, BulkPhase, BulkStatus, CommitState, SyncFailureCode, SyncStatus } from "../../lib/sync";
 
 export const vault = sqliteTable("vault", {
   id: integer().primaryKey(),
@@ -175,3 +175,25 @@ export const bulkResults = sqliteTable("bulk_sync_result", {
   retryAt: integer("retry_at"),
   attemptedAt: text("attempted_at").notNull(),
 }, (table) => [check("bulk_outcome_status", sql`${table.status} in ('complete', 'partial', 'failed', 'deferred')`)]);
+
+export const bulkRuns = sqliteTable("bulk_sync_run", {
+  id: text().primaryKey().notNull(),
+  mode: text().$type<BulkMode>().notNull(),
+  status: text().$type<BulkStatus>().notNull(),
+  phase: text().$type<BulkPhase>().notNull(),
+  runnerPid: integer("runner_pid"),
+  cancelRequested: integer("cancel_requested", { mode: "boolean" }).notNull().default(false),
+  pauseReason: text("pause_reason").$type<BulkPauseReason>(),
+});
+
+export const bulkItems = sqliteTable("bulk_sync_item", {
+  runId: text("run_id").notNull().references(() => bulkRuns.id, { onDelete: "cascade" }),
+  kind: text().$type<BulkItemResult["kind"]>().notNull(),
+  targetId: text("target_id").notNull(),
+  label: text().notNull(),
+  position: integer().notNull(),
+  result: text({ mode: "json" }).$type<BulkItemResult>(),
+}, (table) => [
+  primaryKey({ columns: [table.runId, table.kind, table.targetId] }),
+  index("bulk_pending_item").on(table.runId, table.kind, table.position).where(sql`${table.result} is null`),
+]);

@@ -127,12 +127,14 @@ Sync a repository from Overview or use **Sync all linked repositories** in the c
 
 Use **Discover and sync all connections** in the catalogue to check every connected credential, add repositories they can discover, and refresh linked repositories. Unlock the vault before running it. When GitHub reports a repository as unavailable through every linked credential, sync flags it for review. The catalogue keeps that repository and its local data, and you can remove it manually from its Overview.
 
+The **Bulk sync** panel shows saved progress across tabs. If the server stops or the vault session expires, unlock the vault and choose **Resume bulk sync** to continue the pending work. **Cancel bulk sync** lets the current item finish and cancels the rest. Finish or cancel the current run before starting another.
+
 | Outcome | Meaning |
 | --- | --- |
 | Complete | GitHub metadata, the default-branch commit, and applicable stack evidence were checked. A confirmed empty repository also counts as complete. |
 | Partial | Some remote data was verified. Older commit or detector evidence can appear with a stale label. |
 | Failed | GitHub access or the refresh could not be verified. Local data stays available. |
-| Deferred | The credential is rate-limited or the vault locked during bulk work. Retry once access is available. |
+| Deferred | The credential is rate-limited. Retry once access is available. |
 
 Stack detection scans the commit SHA shown in Stack. It checks the root plus up to three child projects under `apps` and `packages`, in that directory order and with names sorted inside each directory. It considers at most 18 evidence files and 256 KiB of evidence per scan, with a 48 KiB per-file limit and at most 22 evidence requests before transport retries. Framework signals rank ahead of general language signals. For ties, the fixed order is Next.js, Laravel, React, Solidity, Rust, Go, Python, TypeScript, JavaScript, and PHP. GitHub’s current language inventory can provide lower-confidence signals when manifests and markers yield no tags. Manual overrides take precedence and survive sync.
 

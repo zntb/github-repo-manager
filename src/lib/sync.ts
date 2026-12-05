@@ -28,10 +28,31 @@ export interface SyncOutcome extends SyncFailure {
   attemptedAt: string;
 }
 
-export interface ConnectionSyncResult {
-  added: number;
-  discoveryErrors: Array<{ connection: string; message: string }>;
-  outcomes: SyncOutcome[];
+export type BulkMode = "linked" | "connections" | "selected" | "visible";
+export type BulkStatus = "running" | "paused" | "completed" | "cancelled";
+export type BulkPhase = "discovery" | "repositories";
+export type BulkPauseReason = "vault-locked" | "interrupted" | "local-error";
+export type BulkItemResult =
+  | { kind: "repository"; outcome: SyncOutcome }
+  | { kind: "connection"; added: number; error?: string };
+
+export interface BulkRun {
+  id: string;
+  mode: BulkMode;
+  status: BulkStatus;
+  phase: BulkPhase;
+  cancelRequested: boolean;
+  pauseReason: BulkPauseReason | null;
+  total: number;
+  processed: number;
+  completed: number;
+  current: string | null;
+  discovery: { total: number; processed: number; added: number; errors: Array<{ connection: string; message: string }> };
+}
+
+export interface BulkState {
+  run: BulkRun | null;
+  summary: Array<SyncOutcome & { fullName: string }>;
 }
 
 export const syncLabels: Record<SyncStatus, string> = {

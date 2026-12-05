@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq } from "drizzle-orm";
 import type { RemoteRepository } from "../../lib/repository";
 import type { Detection } from "../../lib/stack";
 import { accessReviewMessage, type CommitSnapshot, type SyncFailureCode, type SyncOutcome, type SyncStatus } from "../../lib/sync";
-import { type AppDatabase } from "../db";
+import type { AppDatabase, AppTransaction } from "../db";
 import { credentials, detections, repositories, repositoryCredentials, syncRecords, validators } from "../db/schema";
 import { RequestError } from "../http";
 import { requireRepository } from "../repository-local";
@@ -12,6 +12,7 @@ import { GitHubFailure, github, type GitHubClient, type SnapshotCache, type Snap
 import { emptyDetection, reusableDetection, scanStack } from "./detector";
 
 type SnapshotClient = Pick<GitHubClient, "repository" | "latestCommit"> & Partial<Pick<GitHubClient, "contents" | "languages">>;
+type SyncCheckpoint = (tx: AppTransaction, outcome: SyncOutcome) => void;
 
 interface StagedRead {
   metadata?: RemoteRepository;
@@ -70,7 +71,7 @@ export function repositorySyncRecords(db: AppDatabase, id?: string) {
 }
 
 function writeSnapshots(db: AppDatabase, initial: RemoteRepository & { id: string }, attempts: Observation[],
-  best: Observation | undefined, attemptedAt: string): SyncOutcome {
+  best: Observation | undefined, attemptedAt: string, checkpoints: Set<SyncCheckpoint>): SyncOutcome {
   const repositoryId = initial.id;
   const at = new Date().toISOString();
   return db.transaction((tx) => {
@@ -141,7 +142,9 @@ function writeSnapshots(db: AppDatabase, initial: RemoteRepository & { id: strin
       commitUrl: commitVerified ? staged.commit?.url ?? null : existing?.commitUrl,
     };
     tx.insert(syncRecords).values({ repositoryId, ...update }).onConflictDoUpdate({ target: syncRecords.repositoryId, set: update }).run();
-    return { repositoryId, status, message, failureCode, retryAt, attemptedAt };
+    const outcome = { repositoryId, status, message, failureCode, retryAt, attemptedAt };
+    for (const checkpoint of checkpoints) checkpoint(tx, outcome);
+    return outcome;
   });
 }
 
@@ -160,7 +163,7 @@ function cacheFor(db: AppDatabase, repositoryId: string, credentialId: string, r
   return { cache, validation };
 }
 
-async function runSync(db: AppDatabase, repositoryId: string, key: () => Buffer, client: SnapshotClient) {
+async function runSync(db: AppDatabase, repositoryId: string, key: () => Buffer, client: SnapshotClient, checkpoints: Set<SyncCheckpoint>) {
   const attemptedAt = new Date().toISOString();
   const initial = requireRepository(db, repositoryId);
   const previous = db.select().from(detections).where(eq(detections.repositoryId, repositoryId)).get();
@@ -203,21 +206,26 @@ async function runSync(db: AppDatabase, repositoryId: string, key: () => Buffer,
     const failure = result.error ?? result.scanFailure;
     if (!failure || !alternate.has(failure.code)) break;
   }
-  return writeSnapshots(db, initial, observations, best, attemptedAt);
+  return writeSnapshots(db, initial, observations, best, attemptedAt, checkpoints);
 }
 
+type SyncJob = { promise: Promise<SyncOutcome>; checkpoints: Set<SyncCheckpoint> };
 const state = globalThis as typeof globalThis & {
-  repositoryManagerSyncs?: WeakMap<AppDatabase, Map<string, Promise<SyncOutcome>>>;
+  repositoryManagerSyncs?: WeakMap<AppDatabase, Map<string, SyncJob>>;
 };
 const work = state.repositoryManagerSyncs ??= new WeakMap();
 
-export function syncRepository(db: AppDatabase, id: string, key: () => Buffer, client: SnapshotClient = github) {
+export function syncRepository(db: AppDatabase, id: string, key: () => Buffer, client: SnapshotClient = github, checkpoint?: SyncCheckpoint) {
   let jobs = work.get(db);
   if (!jobs) { jobs = new Map(); work.set(db, jobs); }
   const current = jobs.get(id);
-  if (current) return current;
-  const job = runSync(db, id, key, client);
-  jobs.set(id, job);
+  if (current) {
+    if (checkpoint) current.checkpoints.add(checkpoint);
+    return current.promise;
+  }
+  const checkpoints = new Set(checkpoint ? [checkpoint] : []);
+  const job = runSync(db, id, key, client, checkpoints);
+  jobs.set(id, { promise: job, checkpoints });
   const release = () => jobs.delete(id);
   void job.then(release, release);
   return job;

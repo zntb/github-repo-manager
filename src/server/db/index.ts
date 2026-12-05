@@ -26,6 +26,7 @@ export function openDatabase(path: string, migrationsFolder = resolve("drizzle")
 }
 
 export type AppDatabase = ReturnType<typeof openDatabase>["orm"];
+export type AppTransaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
 
 const state = globalThis as typeof globalThis & {
   repositoryManagerDatabase?: ReturnType<typeof openDatabase>;

@@ -1,54 +1,232 @@
 import "server-only";
-import { eq, inArray } from "drizzle-orm";
-import type { SyncOutcome } from "../../lib/sync";
-import type { AppDatabase } from "../db";
-import { bulkResults, repositories, repositoryCredentials } from "../db/schema";
+import { randomUUID } from "node:crypto";
+import { and, eq, inArray, isNull, notInArray } from "drizzle-orm";
+import type { BulkItemResult, BulkMode, BulkPauseReason, BulkState, SyncOutcome } from "../../lib/sync";
+import type { AppDatabase, AppTransaction } from "../db";
+import { bulkItems, bulkResults, bulkRuns, credentials, repositories, repositoryCredentials } from "../db/schema";
 import { RequestError } from "../http";
-import { discoverConnectedRepositories } from "./imports";
+import { GitHubFailure } from "./client";
+import { discoverConnection } from "./imports";
 import { syncRepository } from "./sync";
 
-const state = globalThis as typeof globalThis & { repositoryManagerBulk?: WeakSet<AppDatabase> };
-const running = state.repositoryManagerBulk ??= new WeakSet();
+type Run = typeof bulkRuns.$inferSelect;
+type Item = typeof bulkItems.$inferSelect;
+const state = globalThis as typeof globalThis & { repositoryManagerBulkWorkers?: Set<string> };
+const workers = state.repositoryManagerBulkWorkers ??= new Set();
 
-export function bulkSummary(db: AppDatabase) {
-  return db.select({
-    repositoryId: bulkResults.repositoryId, status: bulkResults.status, message: bulkResults.message,
-    failureCode: bulkResults.failureCode, retryAt: bulkResults.retryAt,
-    attemptedAt: bulkResults.attemptedAt, fullName: repositories.fullName,
-  }).from(bulkResults).innerJoin(repositories, eq(repositories.id, bulkResults.repositoryId))
-    .orderBy(bulkResults.position, repositories.fullName, repositories.id).all();
+function runnerAlive(run: Run) {
+  if (run.runnerPid === process.pid) return workers.has(run.id);
+  if (!run.runnerPid || run.runnerPid < 1) return false;
+  try {
+    process.kill(run.runnerPid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== "ESRCH";
+  }
 }
 
-export async function bulkSync(db: AppDatabase, key: () => Buffer, requested?: string[], discover = false) {
-  if (running.has(db)) throw new RequestError(409, "A bulk sync is already running.");
-  running.add(db);
+function recoverRun(tx: AppTransaction) {
+  const run = tx.select().from(bulkRuns).get();
+  if (run?.status !== "running" || runnerAlive(run)) return run;
+  return tx.update(bulkRuns).set({
+    status: run.cancelRequested ? "cancelled" : "paused",
+    pauseReason: run.cancelRequested ? null : "interrupted",
+    runnerPid: null,
+  }).where(eq(bulkRuns.id, run.id)).returning().get();
+}
+
+export function bulkState(db: AppDatabase): BulkState {
+  const current = db.select().from(bulkRuns).get();
+  if (current?.status === "running" && !runnerAlive(current)) {
+    db.transaction(recoverRun, { behavior: "immediate" });
+  }
+  return db.transaction((tx) => {
+    const run = tx.select().from(bulkRuns).get();
+    const summary = tx.select({
+      repositoryId: bulkResults.repositoryId, status: bulkResults.status, message: bulkResults.message,
+      failureCode: bulkResults.failureCode, retryAt: bulkResults.retryAt,
+      attemptedAt: bulkResults.attemptedAt, fullName: repositories.fullName,
+    }).from(bulkResults).innerJoin(repositories, eq(repositories.id, bulkResults.repositoryId))
+      .orderBy(bulkResults.position, repositories.fullName, repositories.id).all();
+    if (!run) return { run: null, summary };
+    const items = tx.select().from(bulkItems).where(eq(bulkItems.runId, run.id)).orderBy(bulkItems.position).all();
+    const repos = items.filter(item => item.kind === "repository");
+    const connections = items.filter(item => item.kind === "connection");
+    const discovery = { total: connections.length, processed: 0, added: 0, errors: [] as Array<{ connection: string; message: string }> };
+    for (const item of connections) {
+      if (item.result?.kind !== "connection") continue;
+      discovery.processed++;
+      discovery.added += item.result.added;
+      if (item.result.error) discovery.errors.push({ connection: item.label, message: item.result.error });
+    }
+    const activeItems = run.phase === "discovery" ? connections : repos;
+    return {
+      summary,
+      run: {
+        id: run.id, mode: run.mode, status: run.status, phase: run.phase,
+        cancelRequested: run.cancelRequested, pauseReason: run.pauseReason,
+        total: repos.length, processed: repos.filter(item => item.result).length,
+        completed: repos.filter(item => item.result?.kind === "repository" && item.result.outcome.status === "complete").length,
+        current: run.status === "running" ? activeItems.find(item => !item.result)?.label ?? null : null,
+        discovery,
+      },
+    };
+  });
+}
+
+function enqueue(tx: AppTransaction, runId: string, kind: Item["kind"], targets: Array<{ id: string; label: string }>) {
+  for (let start = 0; start < targets.length; start += 500) {
+    tx.insert(bulkItems).values(targets.slice(start, start + 500).map(({ id, label }, offset) => ({
+      runId, kind, targetId: id, label, position: start + offset,
+    }))).run();
+  }
+}
+
+function selectRepositories(tx: AppTransaction, requested?: string[]) {
+  return tx.selectDistinct({ id: repositories.id, label: repositories.fullName }).from(repositories)
+    .innerJoin(repositoryCredentials, eq(repositoryCredentials.repositoryId, repositories.id))
+    .where(requested ? inArray(repositories.id, requested) : undefined)
+    .orderBy(repositories.fullName, repositories.id).all();
+}
+
+export function startBulk(db: AppDatabase, mode: BulkMode, requested?: string[]) {
+  const id = randomUUID();
+  db.transaction((tx) => {
+    const previous = recoverRun(tx);
+    if (previous?.status === "running" || previous?.status === "paused") {
+      throw new RequestError(409, "A bulk sync already has unfinished work.");
+    }
+    tx.delete(bulkRuns).run();
+    const discovering = mode === "connections";
+    const targets = discovering ? tx.select({ id: credentials.id, label: credentials.label, owner: credentials.resourceOwner })
+      .from(credentials).orderBy(credentials.resourceOwner, credentials.label, credentials.id).all()
+      .map(connection => ({ id: connection.id, label: `${connection.label} (${connection.owner})` }))
+      : selectRepositories(tx, requested);
+    if (!targets.length) throw new RequestError(409, discovering
+      ? "Connect a GitHub account before syncing."
+      : "No selected repositories have a linked credential.");
+    tx.insert(bulkRuns).values({
+      id, mode, status: "running", phase: discovering ? "discovery" : "repositories", runnerPid: process.pid,
+    }).run();
+    enqueue(tx, id, discovering ? "connection" : "repository", targets);
+  }, { behavior: "immediate" });
+  workers.add(id);
+  return id;
+}
+
+export function resumeBulk(db: AppDatabase, id: string) {
+  db.transaction((tx) => {
+    const run = recoverRun(tx);
+    if (run?.id !== id || run.status !== "paused") throw new RequestError(409, "This bulk sync cannot be resumed.");
+    tx.update(bulkRuns).set({ status: "running", runnerPid: process.pid, pauseReason: null })
+      .where(eq(bulkRuns.id, id)).run();
+  }, { behavior: "immediate" });
+  workers.add(id);
+}
+
+export function cancelBulk(db: AppDatabase, id: string) {
+  db.transaction((tx) => {
+    const run = recoverRun(tx);
+    if (run?.id !== id || (run.status !== "running" && run.status !== "paused")) {
+      throw new RequestError(409, "This bulk sync is no longer active.");
+    }
+    tx.update(bulkRuns).set(run.status === "running" ? { cancelRequested: true } :
+      { status: "cancelled", cancelRequested: true, pauseReason: null, runnerPid: null })
+      .where(eq(bulkRuns.id, id)).run();
+  }, { behavior: "immediate" });
+}
+
+function itemKey(item: Item) {
+  return and(eq(bulkItems.runId, item.runId), eq(bulkItems.kind, item.kind), eq(bulkItems.targetId, item.targetId));
+}
+
+function saveResult(tx: AppTransaction, item: Item, result: BulkItemResult, mode: BulkMode) {
+  const saved = tx.update(bulkItems).set({ result }).where(and(itemKey(item), isNull(bulkItems.result))).run();
+  if (!saved.changes || result.kind !== "repository") return;
+  if (!tx.select({ id: repositories.id }).from(repositories).where(eq(repositories.id, item.targetId)).get()) return;
+  const { outcome } = result;
+  const previous = mode === "selected" || mode === "visible"
+    ? tx.select({ position: bulkResults.position }).from(bulkResults).where(eq(bulkResults.repositoryId, item.targetId)).get()
+    : undefined;
+  const values = { ...outcome, position: previous?.position ?? item.position };
+  tx.insert(bulkResults).values(values).onConflictDoUpdate({ target: bulkResults.repositoryId, set: values }).run();
+}
+
+function nextItem(db: AppDatabase, id: string) {
+  return db.transaction((tx) => {
+    const run = tx.select().from(bulkRuns).where(eq(bulkRuns.id, id)).get();
+    if (run?.status !== "running" || run.runnerPid !== process.pid) return;
+    if (run.cancelRequested) {
+      tx.update(bulkRuns).set({ status: "cancelled", runnerPid: null }).where(eq(bulkRuns.id, id)).run();
+      return;
+    }
+    const pending = (kind: Item["kind"]) => tx.select().from(bulkItems)
+      .where(and(eq(bulkItems.runId, id), eq(bulkItems.kind, kind), isNull(bulkItems.result)))
+      .orderBy(bulkItems.position).limit(1).get();
+    if (run.phase === "discovery") {
+      const connection = pending("connection");
+      if (connection) return { run, item: connection };
+      enqueue(tx, id, "repository", selectRepositories(tx));
+      tx.update(bulkRuns).set({ phase: "repositories" }).where(eq(bulkRuns.id, id)).run();
+    }
+    const repository = pending("repository");
+    if (repository) return { run, item: repository };
+    if (run.mode === "linked" || run.mode === "connections") {
+      tx.delete(bulkResults).where(notInArray(bulkResults.repositoryId, tx.select({ id: bulkItems.targetId })
+        .from(bulkItems).where(and(eq(bulkItems.runId, id), eq(bulkItems.kind, "repository"))))).run();
+    }
+    tx.update(bulkRuns).set({ status: "completed", runnerPid: null }).where(eq(bulkRuns.id, id)).run();
+  }, { behavior: "immediate" });
+}
+
+function pauseBulk(db: AppDatabase, id: string, reason: BulkPauseReason) {
+  db.transaction((tx) => {
+    const run = tx.select().from(bulkRuns).where(eq(bulkRuns.id, id)).get();
+    if (run?.status !== "running") return;
+    tx.update(bulkRuns).set({
+      status: run.cancelRequested ? "cancelled" : "paused",
+      pauseReason: run.cancelRequested ? null : reason, runnerPid: null,
+    }).where(eq(bulkRuns.id, id)).run();
+  }, { behavior: "immediate" });
+}
+
+export async function processBulk(db: AppDatabase, id: string, key: () => Buffer) {
   try {
-    const discovery = discover ? await discoverConnectedRepositories(db, key) : undefined;
-    const chosen = db.selectDistinct({ id: repositories.id, fullName: repositories.fullName }).from(repositories)
-      .innerJoin(repositoryCredentials, eq(repositoryCredentials.repositoryId, repositories.id))
-      .where(requested ? inArray(repositories.id, requested) : undefined).orderBy(repositories.fullName, repositories.id).all();
-    if (!chosen.length && !discover) throw new RequestError(409, "No selected repositories have a linked credential.");
-    const outcomes: SyncOutcome[] = [];
-    for (const { id } of chosen) {
-      try { outcomes.push(await syncRepository(db, id, key)); }
-      catch (error) {
-        const locked = error instanceof RequestError && error.status === 423;
-        outcomes.push({ repositoryId: id, status: locked ? "deferred" : "failed",
-          failureCode: locked ? "vault-locked" : "local-error",
-          message: error instanceof RequestError ? error.message : "The repository could not be refreshed.",
-          attemptedAt: new Date().toISOString() });
+    for (let next = nextItem(db, id); next; next = nextItem(db, id)) {
+      const { item, run } = next;
+      key();
+      const checkpoint = (tx: AppTransaction, result: BulkItemResult) => saveResult(tx, item, result, run.mode);
+      try {
+        if (item.kind === "connection") {
+          await discoverConnection(db, key, item.targetId, (tx, added) => checkpoint(tx, { kind: "connection", added }));
+        } else {
+          if (!db.select({ id: repositoryCredentials.credentialId }).from(repositoryCredentials)
+            .where(eq(repositoryCredentials.repositoryId, item.targetId)).limit(1).get()) {
+            throw new RequestError(409, "The repository has no linked credentials.");
+          }
+          const outcome = await syncRepository(db, item.targetId, key, undefined,
+            (tx, result) => checkpoint(tx, { kind: "repository", outcome: result }));
+          // A coalesced sync may already have committed before it was joined.
+          if (!db.select({ result: bulkItems.result }).from(bulkItems).where(itemKey(item)).get()?.result) {
+            db.transaction((tx) => checkpoint(tx, { kind: "repository", outcome }));
+          }
+        }
+      } catch (error) {
+        if (error instanceof RequestError && error.status === 423) throw error;
+        if (!(error instanceof RequestError) && !GitHubFailure.is(error)) throw error;
+        db.transaction((tx) => {
+          if (item.kind === "connection") checkpoint(tx, { kind: "connection", added: 0, error: error.message });
+          else {
+            const outcome: SyncOutcome = { repositoryId: item.targetId, status: "failed", failureCode: "local-error",
+              message: error.message, attemptedAt: new Date().toISOString() };
+            checkpoint(tx, { kind: "repository", outcome });
+          }
+        });
       }
     }
-    db.transaction((tx) => {
-      const locations = requested ? new Map(tx.select().from(bulkResults).all().map(row => [row.repositoryId, row.position])) : new Map<string, number>();
-      if (requested) tx.delete(bulkResults).where(inArray(bulkResults.repositoryId, requested)).run();
-      else tx.delete(bulkResults).run();
-      outcomes.forEach((outcome, position) => {
-        if (tx.select({ id: repositories.id }).from(repositories).where(eq(repositories.id, outcome.repositoryId)).get()) {
-          tx.insert(bulkResults).values({ ...outcome, position: locations.get(outcome.repositoryId) ?? position }).run();
-        }
-      });
-    });
-    return { summary: bulkSummary(db), outcomes, discovery };
-  } finally { running.delete(db); }
+  } catch (error) {
+    pauseBulk(db, id, error instanceof RequestError && error.status === 423 ? "vault-locked" : "local-error");
+  } finally {
+    workers.delete(id);
+  }
 }

@@ -7,7 +7,7 @@ import { catalogueAccessLabels, catalogueSyncLabels, filterCatalogue, freshnessL
 import { loadCatalogue } from "@/server/catalogue";
 import { database } from "@/server/db";
 import { credentials } from "@/server/db/schema";
-import { bulkSummary } from "@/server/github/bulk";
+import { bulkState } from "@/server/github/bulk";
 import { BulkSync } from "./bulk-sync";
 import { SyncRecovery } from "./sync-recovery";
 import { Archive, Download, Search } from "lucide-react";
@@ -122,7 +122,7 @@ export default async function CataloguePage({ searchParams }: {
         </>
       )}
       <BulkSync hasConnections={hasConnections} linked={catalogue.filter(entry => entry.accounts.length > 0).map(entry => entry.id)}
-        summary={bulkSummary(db)} visibleRetries={visibleRetries}>
+        initial={bulkState(db)} visibleRetries={visibleRetries}>
         {catalogue.length > 0 && (entries.length === 0 ? <Empty className="empty"><EmptyDescription>{filters.attention
             ? "No repositories needing attention match these filters."
             : "No repositories match these filters."}</EmptyDescription></Empty> : filters.group ? (

@@ -65,7 +65,9 @@ export function installGitHubFixture() {
       }
       const branch = state.branch ?? repository.default_branch;
       if (url.pathname.endsWith("/commits")) {
-        if (state.commitDelay) await new Promise(resolve => setTimeout(resolve, state.commitDelay));
+        if (state.commitDelay && (!state.delayFor || state.delayFor === repository.full_name)) {
+          await new Promise(resolve => setTimeout(resolve, state.commitDelay));
+        }
         if (state.empty) return Response.json({ message: "Git Repository is empty." }, { status: 409 });
         if (state.failCommits || url.searchParams.get("sha") !== branch) return Response.json({}, { status: 404 });
         if (url.searchParams.get("per_page") !== "1") throw new Error("Unbounded commit request");

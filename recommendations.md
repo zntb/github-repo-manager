@@ -1,6 +1,6 @@
 # GitHub Repository Manager recommendations
 
-The catalogue now includes a **Needs attention** view, sync filters, recovery actions, and a retry button scoped to the current results. Next, make long-running syncs recoverable after a restart. Add cross-platform release checks in parallel so the app's documented setup and recovery paths stay reliable.
+The catalogue now includes a **Needs attention** view, sync filters, recovery actions, and bulk sync that can resume after an interruption. Next, make local failures easier to recover from and add cross-platform release checks.
 
 ## 1. Surface sync and connection problems
 
@@ -14,11 +14,11 @@ Current behavior is defined in [the catalogue page](src/app/page.tsx), [catalogu
 
 ## 2. Make bulk sync recoverable
 
-Bulk sync currently processes repositories sequentially within one request and writes the bulk summary at the end. Completed repositories can have updated snapshots when the process exits, while the bulk summary still reflects an earlier run.
+**Implemented.** SQLite stores the run ID, selected repositories, and per-repository outcomes. Connection discovery saves its progress after each connection. Each repository's result is saved with its updated snapshot, and the catalogue shows progress from any tab.
 
-Persist a run ID and the selected repository IDs before processing. Record each result as it finishes and show progress independently of the initiating page. Allow the user to cancel between repositories and resume pending work after a restart or vault unlock. Reuse the existing per-repository sync and credential checks. Store run state and outcome codes in SQLite, and acquire credentials through the active vault session when work resumes.
+After a server restart or vault expiry, unlock the vault and choose **Resume bulk sync** to continue this run's pending work. **Cancel bulk sync** lets the current item finish and cancels the rest. The app allows one unfinished bulk run at a time.
 
-**Acceptance check.** Stop the server after the first repository finishes, restart, and verify that the UI shows the completed item and resumes only pending items after unlock. Verify that two tabs cannot start duplicate work and that vault expiry pauses the remaining work with a clear recovery action.
+Browser tests stop the server after the first result, check the saved result after restart, and verify that resume processes only pending work. They also cover duplicate starts from another tab, vault expiry, and cancellation between repositories.
 
 See [the bulk sync service](src/server/github/bulk.ts), [the sync endpoint](src/app/api/sync/route.ts), and [existing retry coverage](e2e/bulk-sync.spec.ts).
 
