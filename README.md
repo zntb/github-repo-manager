@@ -140,7 +140,7 @@ The **Bulk sync** panel shows saved progress across tabs. If the server stops or
 | Failed | GitHub access or the refresh could not be verified. Local data stays available. |
 | Deferred | The credential is rate-limited. Retry once access is available. |
 
-Stack detection scans the commit SHA shown in Stack. It checks the root plus up to three child projects under `apps` and `packages`, in that directory order and with names sorted inside each directory. It considers at most 18 evidence files and 256 KiB of evidence per scan, with a 48 KiB per-file limit and at most 22 evidence requests before transport retries. Framework signals rank ahead of general language signals. For ties, the fixed order is Next.js, Laravel, React, Solidity, Rust, Go, Python, TypeScript, JavaScript, and PHP. GitHub’s current language inventory can provide lower-confidence signals when manifests and markers yield no tags. Manual overrides take precedence and survive sync.
+Stack detection scans the commit SHA shown in Stack. It checks the root plus up to three child projects in each of `apps` and `packages`, in that directory order and with names sorted inside each directory. It considers at most 18 evidence files and 256 KiB of evidence per scan, with a 48 KiB per-file limit and at most 22 evidence requests before transport retries. Framework signals rank ahead of general language signals. For ties, the fixed order is Next.js, Laravel, React, Solidity, Rust, Go, Python, TypeScript, JavaScript, and PHP. GitHub’s current language inventory can provide lower-confidence signals when manifests and markers yield no tags. Manual overrides take precedence and survive sync.
 
 ## Catalogue organization
 

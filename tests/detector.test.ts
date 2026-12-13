@@ -59,6 +59,22 @@ test("uses a lower-confidence fallback and marks malformed or oversized evidence
   });
 });
 
+test("reads at most three child projects in each workspace directory", async () => {
+  const names = ["alpha", "beta", "gamma", "delta", "epsilon"];
+  const visited: string[] = [];
+  const { detection } = await scanStack({
+    async contents(_token, _repository, _ref, path) {
+      visited.push(path);
+      if (!path) return [marker("apps", 0, "dir")];
+      if (path === "apps") return names.map(name => marker(`apps/${name}`, 0, "dir"));
+      return [];
+    },
+    async languages() { return ["Go"]; },
+  }, "fixture", repo, sha);
+  expect(visited).toEqual(["", "apps", "apps/alpha", "apps/beta", "apps/delta"]);
+  expect(detection).toMatchObject({ status: "complete", primary: "Go" });
+});
+
 test("the client rejects arbitrary evidence paths and requests the verified SHA for allowed files", async () => {
   const body = Buffer.from(packageBody);
   const requests: string[] = [];

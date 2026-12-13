@@ -14,7 +14,7 @@ Mért eredmények:
 | Függőségek | `npm ci` | 243 csomag, 0 sebezhetőség |
 | Típusellenőrzés | `npm run typecheck` | hibátlan |
 | Lint | `npm run lint` | hibátlan, 0 figyelmeztetés |
-| Unit tesztek | `npm run test:unit` | 17 fájl, **47/47 sikeres** |
+| Unit tesztek | `npm run test:unit` | 17 fájl, **48/48 sikeres** |
 | Éles build | `npm run build` | sikeres, 18 útvonal |
 | Indítási füstteszt | `npm run smoke` | sikeres |
 | Böngészős tesztek | `npx playwright test` | **28/28 sikeres** (1,2 perc) |
@@ -63,7 +63,7 @@ Javítás kész:
 - Új unit teszt: `tests/sync.test.ts` „reports an interrupted bulk run without writing it”. Ellenőrzi, hogy a `bulkState` nem ír, és hogy a `resumeBulk` később menti a helyes állapotot.
 - Újramérés: typecheck, lint, 47/47 unit teszt, build, smoke teszt és 28/28 böngészős teszt zöld (benne a megszakadt bulk futás újraindításáról szóló eset).
 
-### H3 – A stack-szkennelés nem korlátozódik három alprojektre – közepes-alacsony
+### H3 – A stack-szkennelés nem korlátozódik három alprojektre – közepes-alacsony – **javítva**
 
 A README ezt ígéri: „It checks the root plus up to three child projects under `apps` and `packages`”.
 
@@ -73,9 +73,16 @@ Hatás: a dokumentáció és a viselkedés eltér. Sok alprojektnél a szkennel�
 
 Javítás: vagy `eligible.slice(0, 3)` a kódban, vagy a README pontosítása.
 
+Javítás kész:
+
+- A `src/server/github/detector.ts` bevezette a `maxChildProjects = 3` korlátot, és a ciklus `eligible.slice(0, maxChildProjects)`-ot jár. A `apps` és `packages` mindegyikében a név szerint rendezett első három alkönyvtárat olvassa.
+- A README pontosítva: „up to three child projects in each of `apps` and `packages`”. A viselkedés most megfelel a leírásnak.
+- Új unit teszt: `tests/detector.test.ts` „reads at most three child projects in each workspace directory”. Öt alkönyvtárból csak az első hármat olvassa.
+- Újramérés: typecheck, lint, 48/48 unit teszt, build, smoke teszt és 28/28 böngészős teszt zöld.
+
 ### H4 – Elavult számok a dokumentációban – alacsony
 
-A `recommendations.md` ezt írja: „44 unit tests and 26 Chromium tests per platform”. A tényleges szám ma 47 unit teszt és 28 böngészős teszt. A `build-plan.md` mind a 43 pontja kész.
+A `recommendations.md` ezt írja: „44 unit tests and 26 Chromium tests per platform”. A tényleges szám ma 48 unit teszt és 28 böngészős teszt. A `build-plan.md` mind a 43 pontja kész.
 
 ### H5 – A biztonsági mentés nem kér vaultot, és nincs darabszám-korlát – alacsony
 
@@ -141,5 +148,5 @@ A `startVaultSession` nem számolja a hibás jelszópróbákat. A scrypt (N=2^17
 
 1. ~~H1 (biztonsági fejlécek)~~ – kész, commit `dbbcac7`.
 2. ~~H2 (GET írás)~~ – kész.
-3. H3 és H4 (dokumentáció és a három alprojekt korlátja) – egyeztetni kell, melyik a helyes.
+3. ~~H3 (három alprojekt korlátja)~~ – kész. H4 (dokumentáció) – egyeztetni kell, melyik a helyes.
 4. H5 (mentés-korlát) és H8 (nyitási korlát) – kényelmi és biztonsági javítás.

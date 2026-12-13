@@ -8,6 +8,7 @@ export const detectorVersion = 1;
 const maxRequests = 22;
 const maxFiles = 18;
 const maxBytes = 256 * 1024;
+const maxChildProjects = 3;
 
 type EvidenceClient = Pick<GitHubClient, "contents" | "languages">;
 
@@ -115,7 +116,7 @@ export async function scanStack(client: EvidenceClient, token: string, repositor
     const children = (await directory(scope)).filter(entry => entry.type === "dir");
     const eligible = children.filter(entry => safeDirectory(entry.name));
     if (eligible.length !== children.length) partialReason ??= `Some directories under ${scope}/ have names the scanner cannot read.`;
-    for (const child of eligible) await filesIn(await directory(child.path));
+    for (const child of eligible.slice(0, maxChildProjects)) await filesIn(await directory(child.path));
   }
   if (!evidence.length && !stopped && requests < maxRequests) {
     try {
