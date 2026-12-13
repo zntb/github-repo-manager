@@ -4,6 +4,26 @@ A single-user catalogue for repositories from several GitHub accounts and organi
 
 [Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Security Policy](SECURITY.md) · [MIT License](LICENSE)
 
+## Screenshots
+
+The pictures use a temporary catalogue with synthetic fixture data. Run `node scripts/screenshots.mjs` after `npm run build` to make them again.
+
+![Repository catalogue](docs/screenshots/catalogue.png)
+
+The catalogue shows local repositories with stack, visibility, GitHub access, and sync status.
+
+![Repository overview](docs/screenshots/repository-overview.png)
+
+A repository overview keeps notes, setup profiles, tags, and sync details in one place.
+
+| Import | Connections |
+| --- | --- |
+| ![Import repositories](docs/screenshots/import.png) | ![GitHub connections](docs/screenshots/connections.png) |
+
+| Vault | Backup and recovery |
+| --- | --- |
+| ![Vault](docs/screenshots/vault.png) | ![Backup and recovery](docs/screenshots/recovery.png) |
+
 ## Install
 
 Use Node.js 24 LTS, version 24.22.1 or later in the 24.x line, and npm 11.19.1 or later. Run these commands from the repository root.
