@@ -6,7 +6,7 @@ import type { DiscoveryEntry, RemoteRepository, RepositoryLocator } from "../../
 import { database, type AppDatabase, type AppTransaction } from "../db";
 import { repositories, repositoryCredentials, syncRecords } from "../db/schema";
 import { RequestError } from "../http";
-import { readSecret, requireVault } from "../vault";
+import { readSecretBytes, requireVault } from "../vault";
 import { GitHubFailure, github, repositoryLocator } from "./client";
 import { getCredential } from "./credentials";
 
@@ -59,14 +59,18 @@ export function persistImport(db: AppDatabase, credentialId: string, revision: n
 export async function discoverConnection(db: AppDatabase, key: () => Buffer, id: string,
   checkpoint: (tx: AppTransaction, added: number) => void) {
   const credential = getCredential(id, db);
-  const token = readSecret(db, key(), credential.secretId, `credential:${id}:token`);
+  const token = readSecretBytes(db, key(), credential.secretId, `credential:${id}:token`);
   const discovered = new Map<string, RemoteRepository>();
-  let page: number | null = 1;
-  while (page !== null) {
-    key();
-    const result = await github.list(token, credential.ownerKind, credential.resourceOwner, page);
-    for (const entry of result.repositories) discovered.set(entry.nodeId, entry);
-    page = result.next;
+  try {
+    let page: number | null = 1;
+    while (page !== null) {
+      key();
+      const result = await github.list(token, credential.ownerKind, credential.resourceOwner, page);
+      for (const entry of result.repositories) discovered.set(entry.nodeId, entry);
+      page = result.next;
+    }
+  } finally {
+    token.fill(0);
   }
   key();
   db.transaction((tx) => {
@@ -86,7 +90,7 @@ export async function discoveryAction(request: NextRequest, fields: Record<strin
   const { action, credentialId } = fields;
   if (typeof credentialId !== "string") throw new RequestError(400, "Select a credential.");
   const credential = getCredential(credentialId);
-  const token = readSecret(database(), session.key, credential.secretId, `credential:${credential.id}:token`);
+  const token = readSecretBytes(database(), session.key, credential.secretId, `credential:${credential.id}:token`);
   try {
     if (action === "discover") {
       const { page } = fields;
@@ -128,5 +132,7 @@ export async function discoveryAction(request: NextRequest, fields: Record<strin
   } catch (error) {
     if (GitHubFailure.is(error)) throw new RequestError(422, error.message);
     throw error;
+  } finally {
+    token.fill(0);
   }
 }

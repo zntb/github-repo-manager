@@ -1,7 +1,7 @@
 import "server-only";
 import type { RepositoryLocator } from "../../lib/repository";
 import { normalizeTag, rankTags, type Detection, type StackEvidence, type StackTag } from "../../lib/stack";
-import { GitHubFailure, type ContentEntry, type GitHubClient } from "./client";
+import { GitHubFailure, type ContentEntry, type GitHubClient, type Token } from "./client";
 import { allowedFile, evidenceLimit, markerTags, safeDirectory, workspaceRoots } from "./stack-paths";
 
 export const detectorVersion = 1;
@@ -44,7 +44,7 @@ function manifestEvidence(entry: ContentEntry, content: string, hasTsConfig: boo
   return result;
 }
 
-export async function scanStack(client: EvidenceClient, token: string, repository: RepositoryLocator, sourceSha: string) {
+export async function scanStack(client: EvidenceClient, token: Token, repository: RepositoryLocator, sourceSha: string) {
   const evidence: StackEvidence[] = [];
   let requests = 0;
   let files = 0;

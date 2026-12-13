@@ -31,6 +31,16 @@ test("rejects malformed identities and redirects before a second request", async
   await expect(client.user("fixture-token")).rejects.toMatchObject({ code: "invalid-response" });
 });
 
+test("accepts a buffer token and sends it in the authorization header", async () => {
+  let header: string | null = null;
+  const client = new GitHubClient(async (_input, init) => {
+    header = new Headers(init?.headers).get("authorization");
+    return Response.json({ node_id: "stable-user", login: "test-user" });
+  });
+  await expect(client.user(Buffer.from("fixture-token"))).resolves.toMatchObject({ login: "test-user" });
+  expect(header).toBe("Bearer fixture-token");
+});
+
 test("rejects a repository response with an empty default branch", async () => {
   const locator = { owner: "test", name: "fixture" };
   for (const defaultBranch of ["", "x".repeat(1025)]) {

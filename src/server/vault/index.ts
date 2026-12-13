@@ -107,18 +107,23 @@ export function encryptedSecret(key: Buffer, binding: string, value: string, id:
   }
 }
 
-export function readSecret(db: AppDatabase, key: Buffer, id: string, binding: string): string {
+export function readSecretBytes(db: AppDatabase, key: Buffer, id: string, binding: string): Buffer {
   const record = db.select().from(secrets).where(eq(secrets.id, id)).get();
   if (!record || record.binding !== binding || record.version !== 1) {
     throw new RequestError(409, "The stored secret is unavailable.");
   }
-  let plaintext: Buffer | undefined;
   try {
-    plaintext = unseal(key, binding, record);
-    return plaintext.toString("utf8");
+    return unseal(key, binding, record);
   } catch {
     throw new RequestError(409, "The stored secret could not be decrypted.");
+  }
+}
+
+export function readSecret(db: AppDatabase, key: Buffer, id: string, binding: string): string {
+  const plaintext = readSecretBytes(db, key, id, binding);
+  try {
+    return plaintext.toString("utf8");
   } finally {
-    plaintext?.fill(0);
+    plaintext.fill(0);
   }
 }

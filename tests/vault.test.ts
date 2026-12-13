@@ -1,6 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { expect, test } from "vitest";
+import { openDatabase } from "../src/server/db";
+import { secrets } from "../src/server/db/schema";
 import { guardRequest } from "../src/server/http";
+import { encryptedSecret, readSecret, readSecretBytes } from "../src/server/vault";
 import { seal, unseal, unwrapKey, wrapKey } from "../src/server/vault/crypto";
 import { idleMilliseconds, VaultSessions } from "../src/server/vault/sessions";
 
@@ -32,6 +35,21 @@ test("a session expires when idle and an empty process cannot recover it", () =>
   time += idleMilliseconds;
   expect(sessions.get(token)).toBeUndefined();
   expect(session.key).toEqual(Buffer.alloc(32));
+});
+
+test("a stored secret can be read as a buffer the caller clears", () => {
+  const { client, orm } = openDatabase(":memory:");
+  const key = randomBytes(32);
+  try {
+    const record = encryptedSecret(key, "credential:one:token", "fixture-token", "one");
+    orm.insert(secrets).values(record).run();
+    const bytes = readSecretBytes(orm, key, "one", "credential:one:token");
+    expect(bytes.toString("utf8")).toBe("fixture-token");
+    bytes.fill(0);
+    expect(bytes.every(byte => byte === 0)).toBe(true);
+    expect(readSecret(orm, key, "one", "credential:one:token")).toBe("fixture-token");
+    expect(() => readSecretBytes(orm, key, "one", "credential:two:token")).toThrow("unavailable");
+  } finally { client.close(); }
 });
 
 test("state-changing requests must use the exact Host and origin", () => {

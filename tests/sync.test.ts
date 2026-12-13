@@ -60,9 +60,10 @@ test("coalesces overlapping syncs, preserves local data, and tries other credent
     const seen: string[] = [];
     let finish!: (value: typeof commit) => void;
     const remote = {
-      repository: async (token: string) => {
-        seen.push(token);
-        if (token === "preferred") throw new GitHubFailure("permission", 403);
+      repository: async (token: string | Buffer) => {
+        const label = typeof token === "string" ? token : token.toString("utf8");
+        seen.push(label);
+        if (label === "preferred") throw new GitHubFailure("permission", 403);
         return { ...initial, description: "Refreshed" };
       },
       latestCommit: () => new Promise<typeof commit>(resolve => { finish = resolve; }),

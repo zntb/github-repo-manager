@@ -222,6 +222,7 @@ async function responseJson(response: Response): Promise<unknown> {
 }
 
 type Allowed = (target: URL) => boolean;
+export type Token = string | Buffer;
 
 export class GitHubClient {
   private queue: Promise<unknown> = Promise.resolve();
@@ -231,18 +232,18 @@ export class GitHubClient {
     private readonly timeout = 8_000,
     private readonly sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))) {}
 
-  async user(token: string): Promise<GitHubUser> {
+  async user(token: Token): Promise<GitHubUser> {
     const url = new URL("/user", api);
     const result = await this.get(token, url, (target) => target.pathname === "/user" && !target.search);
     return readUser(result.data);
   }
 
-  async checkDiscovery(token: string, kind: ResourceKind, owner: string) {
+  async checkDiscovery(token: Token, kind: ResourceKind, owner: string) {
     const result = await this.list(token, kind, owner, 1, 1);
     return { observed: result.repositories.length };
   }
 
-  async list(token: string, kind: ResourceKind, owner: string, page: number, perPage = 30) {
+  async list(token: Token, kind: ResourceKind, owner: string, page: number, perPage = 30) {
     const pathname = kind === "personal" ? "/user/repos" : `/orgs/${owner}/repos`;
     if (!validOwner(owner)) throw new GitHubFailure("invalid-response");
     const url = new URL(pathname, api);
@@ -268,7 +269,7 @@ export class GitHubClient {
     return { repositories: result.data.map(readRepository), next };
   }
 
-  async repository(token: string, locator: RepositoryLocator, cache?: SnapshotCache) {
+  async repository(token: Token, locator: RepositoryLocator, cache?: SnapshotCache) {
     const { owner, name } = locator;
     if (!validOwner(owner) || !validRepository(name)) throw new GitHubFailure("invalid-response");
     const path = `/repos/${owner}/${name}`;
@@ -278,7 +279,7 @@ export class GitHubClient {
     return this.conditional(token, new URL(path, api), permitted, readRepository, repositoryCacheData, cache);
   }
 
-  async latestCommit(token: string, repository: RemoteRepository, cache?: SnapshotCache): Promise<CommitSnapshot | null> {
+  async latestCommit(token: Token, repository: RemoteRepository, cache?: SnapshotCache): Promise<CommitSnapshot | null> {
     if (!validOwner(repository.owner) || !validRepository(repository.name)) throw new GitHubFailure("invalid-response");
     const url = new URL(`/repos/${repository.owner}/${repository.name}/commits`, api);
     if (repository.defaultBranch) url.searchParams.set("sha", repository.defaultBranch);
@@ -294,7 +295,7 @@ export class GitHubClient {
     }
   }
 
-  async contents(token: string, repository: RepositoryLocator, sha: string, path: string): Promise<RepositoryContents> {
+  async contents(token: Token, repository: RepositoryLocator, sha: string, path: string): Promise<RepositoryContents> {
     if (!validOwner(repository.owner) || !validRepository(repository.name) || !validSha(sha) || !allowedContents(path)) {
       throw new GitHubFailure("invalid-response");
     }
@@ -326,7 +327,7 @@ export class GitHubClient {
     return { text: new TextDecoder("utf-8", { fatal: true }).decode(buffer), size: bytes };
   }
 
-  async languages(token: string, repository: RepositoryLocator) {
+  async languages(token: Token, repository: RepositoryLocator) {
     if (!validOwner(repository.owner) || !validRepository(repository.name)) throw new GitHubFailure("invalid-response");
     const url = new URL(`/repos/${repository.owner}/${repository.name}/languages`, api);
     const { data } = await this.get(token, url, (target) => target.href === url.href);
@@ -340,7 +341,7 @@ export class GitHubClient {
     return url.origin === api && !url.username && !url.password && !url.hash && allowed(url);
   }
 
-  private async conditional<T>(token: string, url: URL, allowed: Allowed, decode: (data: unknown) => T,
+  private async conditional<T>(token: Token, url: URL, allowed: Allowed, decode: (data: unknown) => T,
     project: (data: T) => unknown, cache?: SnapshotCache) {
     const endpoint = url.pathname;
     const representation = `${apiVersion}|${accept}|${url.search}`;
@@ -362,7 +363,7 @@ export class GitHubClient {
     return data;
   }
 
-  private get(token: string, original: URL, allowed: Allowed, etag?: string) {
+  private get(token: Token, original: URL, allowed: Allowed, etag?: string) {
     const fingerprint = createHash("sha256").update(token).digest("base64url");
     const next = this.queue.then(async () => {
       const now = Date.now();
@@ -387,7 +388,7 @@ export class GitHubClient {
     return next;
   }
 
-  private async getOnce(token: string, original: URL, allowed: Allowed, etag?: string) {
+  private async getOnce(token: Token, original: URL, allowed: Allowed, etag?: string) {
     const signal = AbortSignal.timeout(this.timeout);
     let url = original;
     try {

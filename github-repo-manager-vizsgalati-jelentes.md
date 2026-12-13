@@ -14,7 +14,7 @@ Mért eredmények:
 | Függőségek | `npm ci` | 243 csomag, 0 sebezhetőség |
 | Típusellenőrzés | `npm run typecheck` | hibátlan |
 | Lint | `npm run lint` | hibátlan, 0 figyelmeztetés |
-| Unit tesztek | `npm run test:unit` | 17 fájl, **50/50 sikeres** |
+| Unit tesztek | `npm run test:unit` | 17 fájl, **52/52 sikeres** |
 | Éles build | `npm run build` | sikeres, 18 útvonal |
 | Indítási füstteszt | `npm run smoke` | sikeres |
 | Böngészős tesztek | `npx playwright test` | **28/28 sikeres** (1,2 perc) |
@@ -82,7 +82,7 @@ Javítás kész:
 
 ### H4 – Elavult számok a dokumentációban – alacsony – **javítva**
 
-A `recommendations.md` ezt írja: „44 unit tests and 26 Chromium tests per platform”. A tényleges szám ma 50 unit teszt és 28 böngészős teszt. A `build-plan.md` mind a 43 pontja kész.
+A `recommendations.md` ezt írja: „44 unit tests and 26 Chromium tests per platform”. A tényleges szám ma 52 unit teszt és 28 böngészős teszt. A `build-plan.md` mind a 43 pontja kész.
 
 Javítás kész:
 
@@ -126,11 +126,19 @@ Javítás kész:
 - Új unit teszt: `tests/github-client.test.ts` „rejects a repository response with an empty default branch”. Üres és túl hosszú ágat elutasít, a helyes `main` értéket elfogadja.
 - Újramérés: typecheck, lint, 50/50 unit teszt, build, smoke teszt és 28/28 böngészős teszt zöld.
 
-### H7 – Titkok memóriabeli élettartama – alacsony
+### H7 – Titkok memóriabeli élettartama – alacsony – **javítva**
 
 A `readSecret` sima JS sztringet ad vissza, és a `runSync` a tokent addig tartja, amíg a hívás tart. A Buffer-alapú titkosítás helyes, de a visszafejtett szöveg nem nullázódik. A visszafejtett kulcs (data key) viszont igen.
 
 Hatás: memóriaképben a token tovább él, mint kellene. Egy már kompromittált gép ellen ez nem véd, de a véletlen naïve dump ellen igen.
+
+Javítás kész:
+
+- A `src/server/vault/index.ts` új `readSecretBytes` függvénye `Buffer`-t ad vissza, a `readSecret` ezt használja, és azonnal nullázza a puffert.
+- A GitHub kliens `Token = string | Buffer` típust fogad. A szinkron (`src/server/github/sync.ts`) és az import (`src/server/github/imports.ts`) a tokent `Buffer`-ként olvassa, használat után `fill(0)`-val törli. A szöveggé alakítás csak a kimenő kérés fejlécében történik.
+- Korlát: a JavaScript sztringet nem lehet nullázni. A kérés fejlécében rövid ideig még él egy szöveges másolat, amíg a szemétgyűjtő el nem viszi. A hosszú életű változó viszont már `Buffer`, és az nullázva van. Ezt a jelentés is kimondja, hogy ne legyen túlzott ígéret.
+- Új tesztek: `tests/vault.test.ts` „a stored secret can be read as a buffer the caller clears”, `tests/github-client.test.ts` „accepts a buffer token and sends it in the authorization header”.
+- Újramérés: typecheck, lint, 52/52 unit teszt, build, smoke teszt és 28/28 böngészős teszt zöld.
 
 ### H8 – Nincs kísérlet-korlát a vault nyitásánál – alacsony
 

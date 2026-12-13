@@ -7,8 +7,8 @@ import type { AppDatabase, AppTransaction } from "../db";
 import { credentials, detections, repositories, repositoryCredentials, syncRecords, validators } from "../db/schema";
 import { RequestError } from "../http";
 import { requireRepository } from "../repository-local";
-import { readSecret } from "../vault";
-import { GitHubFailure, github, type GitHubClient, type SnapshotCache, type SnapshotValidator } from "./client";
+import { readSecretBytes } from "../vault";
+import { GitHubFailure, github, type GitHubClient, type SnapshotCache, type SnapshotValidator, type Token } from "./client";
 import { emptyDetection, reusableDetection, scanStack } from "./detector";
 
 type SnapshotClient = Pick<GitHubClient, "repository" | "latestCommit"> & Partial<Pick<GitHubClient, "contents" | "languages">>;
@@ -41,7 +41,7 @@ function stageScore(result: StagedRead) {
   return result.error?.code === "rate-limit" ? 1 : 0;
 }
 
-export async function readSnapshots(client: SnapshotClient, token: string, initial: RemoteRepository, cache?: SnapshotCache): Promise<StagedRead> {
+export async function readSnapshots(client: SnapshotClient, token: Token, initial: RemoteRepository, cache?: SnapshotCache): Promise<StagedRead> {
   let metadata: RemoteRepository | undefined;
   async function fetchMetadata(refresh = false) {
     const next = await client.repository(token, metadata ?? initial, refresh ? undefined : cache);
@@ -184,21 +184,26 @@ async function runSync(db: AppDatabase, repositoryId: string, key: () => Buffer,
       if (!best || stageScore(observation.result) > stageScore(best.result)) best = observation;
       continue;
     }
-    let token: string | undefined;
+    let token: Buffer | undefined;
     try {
-      token = readSecret(db, dataKey, credential.secretId, `credential:${credential.id}:token`);
+      token = readSecretBytes(db, dataKey, credential.secretId, `credential:${credential.id}:token`);
     } catch (error) {
       if (!(error instanceof RequestError)) throw error;
     }
-    const result: StagedRead = token === undefined ? { error: new GitHubFailure("auth") } : await readSnapshots(client, token, initial, cache);
-    if (result.commit === null) result.detection = emptyDetection(new Date().toISOString());
-    if (token !== undefined && result.commit && result.metadata && client.contents && client.languages &&
-      !reusableDetection(previous, result.commit.sha)) {
-      const scan = await scanStack({ contents: client.contents.bind(client), languages: client.languages.bind(client) },
-        token, result.metadata, result.commit.sha);
-      result.detection = scan.detection;
-      result.scanFailure = scan.failure;
-      result.scanPartialReason = scan.partialReason;
+    let result: StagedRead;
+    try {
+      result = token === undefined ? { error: new GitHubFailure("auth") } : await readSnapshots(client, token, initial, cache);
+      if (result.commit === null) result.detection = emptyDetection(new Date().toISOString());
+      if (token !== undefined && result.commit && result.metadata && client.contents && client.languages &&
+        !reusableDetection(previous, result.commit.sha)) {
+        const scan = await scanStack({ contents: client.contents.bind(client), languages: client.languages.bind(client) },
+          token, result.metadata, result.commit.sha);
+        result.detection = scan.detection;
+        result.scanFailure = scan.failure;
+        result.scanPartialReason = scan.partialReason;
+      }
+    } finally {
+      token?.fill(0);
     }
     const observation = { id: credential.id, revision: credential.revision, result, validation };
     observations.push(observation);
