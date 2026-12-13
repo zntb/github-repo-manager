@@ -55,6 +55,10 @@ test("rotates the vault, refuses cross-origin access, and leaves no secret plain
 
   const connections = await page.request.get(`${app.origin}/connections`);
   expect(connections.headers()["content-security-policy"]).toContain("connect-src 'self'");
+  expect(connections.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
+  expect(connections.headers()["x-frame-options"]).toBe("DENY");
+  expect(connections.headers()["x-content-type-options"]).toBe("nosniff");
+  expect(connections.headers()["referrer-policy"]).toBe("no-referrer");
   expect(connections.headers()["cache-control"]).toContain("no-store");
 
   await page.goto(`${app.origin}/repositories/fixture?section=setup`);
