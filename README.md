@@ -76,6 +76,8 @@ The app needs two **repository permissions**.
 | Metadata | Read-only | List repositories, look up repository details, and read the language breakdown used for fallback stack detection. [GitHub repository endpoints](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10) |
 | Contents | Read-only | Read the latest default-branch commit and the repository files used for stack detection. [GitHub commit endpoints](https://docs.github.com/en/rest/commits/commits?apiVersion=2026-03-10#list-commits) · [GitHub contents endpoints](https://docs.github.com/en/rest/repos/contents?apiVersion=2026-03-10#get-repository-content) |
 
+The app accepts only fine-grained tokens. It refuses a classic `ghp_` token and says so, so you can create a token that starts with `github_pat_`.
+
 Leave account and organization permissions unset. The app can verify the signed-in GitHub account without an account permission. Leave all other repository permissions unset and both required permissions at **Read-only**. [GitHub account verification endpoint](https://docs.github.com/en/rest/users/users?apiVersion=2026-03-10#get-the-authenticated-user)
 
 ### Create the token

@@ -5,7 +5,7 @@ Ez a fájl a következő munkák listája. A 2026-12-09-i vizsgálati jelentés 
 ## Első három, mert kicsi munka és nagy haszon
 
 1. ~~**Katalógus export (CSV/JSON).**~~ Kész, commit `692f405`. Az „Export CSV” gomb a katalóguson a szűrőknek megfelelő sorokat menti. A `/api/export?format=json` ugyanazokat a mezőket adja JSON-ban. Titkot és tokent nem tartalmaz.
-2. **Jobb hibaüzenet rossz token típusnál.** A klasszikus `ghp_...` tokent a rendszer elutasítja, de nem mondja meg, hogy ez a baj. Egy pontos üzenet („Fine-grained token kell, `github_pat_...`”) egy sor munka.
+2. ~~**Jobb hibaüzenet rossz token típusnál.**~~ Kész, commit `2029f4e`. A rendszer most megmondja a bajt: klasszikus `ghp_` token esetén „Classic ghp_ tokens are not supported…”, más típusnál „must start with github_pat_”, hibás fine-grained értéknél „not valid”.
 3. **„Nem mentett módosítás” javítása a `DraftForm`-ban.** A `src/app/draft-form.tsx` csak az `initial` kulcsait figyeli. Ha később új mező jön, a jelzés elmarad. A figyelést az összes mezőre kell tenni.
 
 ## Felhasználói élmény
