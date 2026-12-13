@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { openDatabase } from "../src/server/db";
 import { secrets } from "../src/server/db/schema";
 import { guardRequest } from "../src/server/http";
+import { freeAttempts, longestDelay, UnlockAttempts } from "../src/server/vault/attempts";
 import { encryptedSecret, readSecret, readSecretBytes } from "../src/server/vault";
 import { seal, unseal, unwrapKey, wrapKey } from "../src/server/vault/crypto";
 import { idleMilliseconds, VaultSessions } from "../src/server/vault/sessions";
@@ -35,6 +36,25 @@ test("a session expires when idle and an empty process cannot recover it", () =>
   time += idleMilliseconds;
   expect(sessions.get(token)).toBeUndefined();
   expect(session.key).toEqual(Buffer.alloc(32));
+});
+
+test("repeated failed unlocks wait with a growing delay that a success clears", () => {
+  let time = 0;
+  const attempts = new UnlockAttempts(() => time);
+  for (let attempt = 0; attempt < freeAttempts; attempt++) {
+    attempts.fail();
+    expect(attempts.wait()).toBe(0);
+  }
+  attempts.fail();
+  expect(attempts.wait()).toBe(1_000);
+  time += 1_000;
+  expect(attempts.wait()).toBe(0);
+  attempts.fail();
+  expect(attempts.wait()).toBe(2_000);
+  for (let attempt = 0; attempt < 20; attempt++) { time += 2_000; attempts.fail(); }
+  expect(attempts.wait()).toBe(longestDelay);
+  attempts.reset();
+  expect(attempts.wait()).toBe(0);
 });
 
 test("a stored secret can be read as a buffer the caller clears", () => {

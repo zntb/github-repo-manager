@@ -14,7 +14,7 @@ Mért eredmények:
 | Függőségek | `npm ci` | 243 csomag, 0 sebezhetőség |
 | Típusellenőrzés | `npm run typecheck` | hibátlan |
 | Lint | `npm run lint` | hibátlan, 0 figyelmeztetés |
-| Unit tesztek | `npm run test:unit` | 17 fájl, **52/52 sikeres** |
+| Unit tesztek | `npm run test:unit` | 17 fájl, **53/53 sikeres** |
 | Éles build | `npm run build` | sikeres, 18 útvonal |
 | Indítási füstteszt | `npm run smoke` | sikeres |
 | Böngészős tesztek | `npx playwright test` | **28/28 sikeres** (1,2 perc) |
@@ -82,7 +82,7 @@ Javítás kész:
 
 ### H4 – Elavult számok a dokumentációban – alacsony – **javítva**
 
-A `recommendations.md` ezt írja: „44 unit tests and 26 Chromium tests per platform”. A tényleges szám ma 52 unit teszt és 28 böngészős teszt. A `build-plan.md` mind a 43 pontja kész.
+A `recommendations.md` ezt írja: „44 unit tests and 26 Chromium tests per platform”. A tényleges szám ma 53 unit teszt és 28 böngészős teszt. A `build-plan.md` mind a 43 pontja kész.
 
 Javítás kész:
 
@@ -140,9 +140,17 @@ Javítás kész:
 - Új tesztek: `tests/vault.test.ts` „a stored secret can be read as a buffer the caller clears”, `tests/github-client.test.ts` „accepts a buffer token and sends it in the authorization header”.
 - Újramérés: typecheck, lint, 52/52 unit teszt, build, smoke teszt és 28/28 böngészős teszt zöld.
 
-### H8 – Nincs kísérlet-korlát a vault nyitásánál – alacsony
+### H8 – Nincs kísérlet-korlát a vault nyitásánál – alacsony – **javítva**
 
 A `startVaultSession` nem számolja a hibás jelszópróbákat. A scrypt (N=2^17) drága, ezért a találgatás lassú, de egy helyi folyamat korlátlanul próbálkozhat. Egy rövid késleltetés vagy óránkénti korlát segítene.
+
+Javítás kész:
+
+- Az új `src/server/vault/attempts.ts` `UnlockAttempts` osztálya számolja a hibás nyitásokat. Két hibás próba után nincs várakozás, a harmadiktól a várakozás 1 másodperc, és duplázódik legfeljebb 30 másodpercig. A jó jelszó nullázza a számlálót.
+- A `startVaultSession` hibás jelszónál növeli a számlálót, és 429-es hibát ad ezzel az üzenettel: „Too many failed passphrase attempts. Try again in N seconds.” A várakozás alatt a scrypt sem fut le.
+- Az állapot a `globalThis`-en él, mint a munkamenetek, tehát újratöltés után is megmarad.
+- Új unit teszt: `tests/vault.test.ts` „repeated failed unlocks wait with a growing delay that a success clears”.
+- Újramérés: typecheck, lint, 53/53 unit teszt, build, smoke teszt és 28/28 böngészős teszt zöld.
 
 ## 3. Hiányosságok és korlátok
 
@@ -178,4 +186,4 @@ A `startVaultSession` nem számolja a hibás jelszópróbákat. A scrypt (N=2^17
 1. ~~H1 (biztonsági fejlécek)~~ – kész, commit `dbbcac7`.
 2. ~~H2 (GET írás)~~ – kész.
 3. ~~H3 (három alprojekt korlátja)~~ és ~~H4 (dokumentáció)~~ – kész.
-4. ~~H5 (mentés-korlát)~~ – kész. H8 (nyitási korlát) – biztonsági javítás.
+4. ~~H5 (mentés-korlát)~~ és ~~H8 (nyitási korlát)~~ – kész. Ezzel a H1–H8 hibák mind javítva vannak.

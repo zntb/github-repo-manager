@@ -5,6 +5,7 @@ import type { NextRequest } from "next/server";
 import { database, type AppDatabase } from "../db";
 import { secrets, vault } from "../db/schema";
 import { RequestError } from "../http";
+import { UnlockAttempts } from "./attempts";
 import { seal, unseal, unwrapKey, wrapKey } from "./crypto";
 import { cookieName, vaultSessions } from "./sessions";
 
@@ -14,8 +15,10 @@ export function vaultEnvelope(db = database()) {
 
 const state = globalThis as typeof globalThis & {
   repositoryManagerAuthentication?: { busy: boolean; epoch: number };
+  repositoryManagerUnlockAttempts?: UnlockAttempts;
 };
 const authentication = state.repositoryManagerAuthentication ??= { busy: false, epoch: 0 };
+const unlockAttempts = state.repositoryManagerUnlockAttempts ??= new UnlockAttempts();
 
 async function authenticate<T>(work: (check: () => void) => Promise<T>) {
   if (authentication.busy) throw new RequestError(409, "Wait for the vault operation to finish.");
@@ -36,6 +39,12 @@ export function lockVault() {
 }
 
 export function startVaultSession(action: "create" | "unlock", passphrase: string, previous?: string) {
+  if (action === "unlock") {
+    const wait = unlockAttempts.wait();
+    if (wait > 0) {
+      throw new RequestError(429, `Too many failed passphrase attempts. Try again in ${Math.ceil(wait / 1_000)} seconds.`);
+    }
+  }
   return authenticate(async check => {
     let key: Buffer | undefined;
     try {
@@ -51,7 +60,11 @@ export function startVaultSession(action: "create" | "unlock", passphrase: strin
       } else {
         if (!existing) throw new RequestError(409, "Initialize the vault first.");
         key = await unwrapKey(passphrase, existing);
-        if (!key) throw new RequestError(401, "Could not unlock with that passphrase.");
+        if (!key) {
+          unlockAttempts.fail();
+          throw new RequestError(401, "Could not unlock with that passphrase.");
+        }
+        unlockAttempts.reset();
       }
       check();
       vaultSessions.delete(previous);
