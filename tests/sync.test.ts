@@ -3,9 +3,9 @@ import { eq } from "drizzle-orm";
 import { expect, test } from "vitest";
 import type { RemoteRepository } from "../src/lib/repository";
 import { openDatabase } from "../src/server/db";
-import { accounts, credentials, repositories, repositoryCredentials, secrets, syncRecords, validators } from "../src/server/db/schema";
+import { accounts, bulkRuns, credentials, repositories, repositoryCredentials, secrets, syncRecords, validators } from "../src/server/db/schema";
 import { GitHubClient, GitHubFailure } from "../src/server/github/client";
-import { bulkState, cancelBulk, processBulk, startBulk } from "../src/server/github/bulk";
+import { bulkState, cancelBulk, processBulk, resumeBulk, startBulk } from "../src/server/github/bulk";
 import { readSnapshots, syncRepository } from "../src/server/github/sync";
 import { RequestError } from "../src/server/http";
 import { repositoryLocalAction, repositoryNotes } from "../src/server/repository-local";
@@ -144,6 +144,18 @@ test("persists the earliest retry time and clears the failure after a successful
     orm.update(credentials).set({ rateLimitedUntil: null }).run();
     await syncRepository(orm, "local", key, { ...remote, repository: async () => initial });
     expect(orm.select().from(syncRecords).get()).toMatchObject({ status: "complete", failureCode: null, retryAt: null });
+  } finally { client.close(); }
+});
+
+test("reports an interrupted bulk run without writing it", () => {
+  const { orm, client } = seed();
+  try {
+    const id = startBulk(orm, "selected", ["local"]);
+    orm.update(bulkRuns).set({ runnerPid: 2_147_483_647 }).run();
+    expect(bulkState(orm).run).toMatchObject({ id, status: "paused", pauseReason: "interrupted" });
+    expect(orm.select().from(bulkRuns).get()).toMatchObject({ status: "running", runnerPid: 2_147_483_647 });
+    resumeBulk(orm, id);
+    expect(orm.select().from(bulkRuns).get()).toMatchObject({ status: "running", runnerPid: process.pid });
   } finally { client.close(); }
 });
 

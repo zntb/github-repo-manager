@@ -26,23 +26,30 @@ function runnerAlive(run: Run) {
   }
 }
 
-function recoverRun(tx: AppTransaction) {
-  const run = tx.select().from(bulkRuns).get();
-  if (run?.status !== "running" || runnerAlive(run)) return run;
-  return tx.update(bulkRuns).set({
+function interruptedRun(run: Run): Run {
+  if (run.status !== "running" || runnerAlive(run)) return run;
+  return {
+    ...run,
     status: run.cancelRequested ? "cancelled" : "paused",
     pauseReason: run.cancelRequested ? null : "interrupted",
     runnerPid: null,
-  }).where(eq(bulkRuns.id, run.id)).returning().get();
+  };
+}
+
+function recoverRun(tx: AppTransaction) {
+  const row = tx.select().from(bulkRuns).get();
+  if (!row) return row;
+  const run = interruptedRun(row);
+  if (run === row) return row;
+  return tx.update(bulkRuns).set({
+    status: run.status as Run["status"], pauseReason: run.pauseReason, runnerPid: run.runnerPid,
+  }).where(eq(bulkRuns.id, row.id)).returning().get();
 }
 
 export function bulkState(db: AppDatabase, reportPage = 1): BulkState {
-  const current = db.select().from(bulkRuns).get();
-  if (current?.status === "running" && !runnerAlive(current)) {
-    db.transaction(recoverRun, { behavior: "immediate" });
-  }
   return db.transaction((tx) => {
-    const run = tx.select().from(bulkRuns).get();
+    const row = tx.select().from(bulkRuns).get();
+    const run = row ? interruptedRun(row) : row;
     const total = tx.select({ total: count() }).from(bulkResults).get()!.total;
     const { page, pages, size, offset } = pageWindow(reportPage, total);
     const linked = exists(tx.select({ id: repositoryCredentials.repositoryId }).from(repositoryCredentials)
