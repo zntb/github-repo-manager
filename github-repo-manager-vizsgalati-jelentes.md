@@ -80,9 +80,15 @@ Javítás kész:
 - Új unit teszt: `tests/detector.test.ts` „reads at most three child projects in each workspace directory”. Öt alkönyvtárból csak az első hármat olvassa.
 - Újramérés: typecheck, lint, 48/48 unit teszt, build, smoke teszt és 28/28 böngészős teszt zöld.
 
-### H4 – Elavult számok a dokumentációban – alacsony
+### H4 – Elavult számok a dokumentációban – alacsony – **javítva**
 
 A `recommendations.md` ezt írja: „44 unit tests and 26 Chromium tests per platform”. A tényleges szám ma 48 unit teszt és 28 böngészős teszt. A `build-plan.md` mind a 43 pontja kész.
+
+Javítás kész:
+
+- A `recommendations.md` már nem ír konkrét darabszámot: „the current unit and Chromium suites passing on each platform”, és kimondja, hogy a számokat a munkafolyamat futtatja. Így a szöveg nem avul el, amikor új teszt kerül be.
+- A `build-plan.md` és a `README.md` nem tartalmaz elavult darabszámot. A `build-plan.md` 2026-12-01-i naplóbejegyzése történeti adat, ezért marad.
+- Újramérés: typecheck, lint, 48/48 unit teszt, build, smoke teszt és 28/28 böngészős teszt zöld.
 
 ### H5 – A biztonsági mentés nem kér vaultot, és nincs darabszám-korlát – alacsony
 
@@ -148,5 +154,5 @@ A `startVaultSession` nem számolja a hibás jelszópróbákat. A scrypt (N=2^17
 
 1. ~~H1 (biztonsági fejlécek)~~ – kész, commit `dbbcac7`.
 2. ~~H2 (GET írás)~~ – kész.
-3. ~~H3 (három alprojekt korlátja)~~ – kész. H4 (dokumentáció) – egyeztetni kell, melyik a helyes.
+3. ~~H3 (három alprojekt korlátja)~~ és ~~H4 (dokumentáció)~~ – kész.
 4. H5 (mentés-korlát) és H8 (nyitási korlát) – kényelmi és biztonsági javítás.
