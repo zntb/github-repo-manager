@@ -1,11 +1,12 @@
 import { randomBytes } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { backupDatabase, restoreDatabase, verifyBackup, verifyDatabase } from "../scripts/sqlite-tools";
 import { openDatabase } from "../src/server/db";
-import { repositories, secrets, vault } from "../src/server/db/schema";
+import { createCatalogueBackup } from "../src/server/db/backup";
+import { managedBackups, repositories, secrets, vault } from "../src/server/db/schema";
 import { repositoryLocalAction, repositoryNotes } from "../src/server/repository-local";
 import { encryptedSecret, readSecret, vaultEnvelope } from "../src/server/vault";
 import { unwrapKey, wrapKey } from "../src/server/vault/crypto";
@@ -44,6 +45,19 @@ test("backs up committed WAL data and restores notes and encrypted records in a 
       const restoredKey = await unwrapKey(passphrase, vaultEnvelope(second.orm)!);
       expect(readSecret(second.orm, restoredKey!, secret.id, secret.binding)).toBe("backup fixture secret");
     } finally { second.client.close(); }
+  } finally { client.close(); await rm(dir, { recursive: true, force: true, maxRetries: 3 }); }
+}, 15_000);
+
+test("keeps five catalog backup files and removes the older copies", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "repo-manager-retention-"));
+  const source = join(dir, "catalogue.sqlite3");
+  const { client, orm } = openDatabase(source);
+  try {
+    orm.insert(repositories).values(row).run();
+    for (let index = 0; index < 7; index++) await createCatalogueBackup(orm, source);
+    const records = orm.select().from(managedBackups).all();
+    expect(records).toHaveLength(5);
+    expect((await readdir(`${source}.backups`)).sort()).toEqual(records.map(record => record.path.split(/[\\/]/).at(-1)).sort());
   } finally { client.close(); await rm(dir, { recursive: true, force: true, maxRetries: 3 }); }
 }, 15_000);
 

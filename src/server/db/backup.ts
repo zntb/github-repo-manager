@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { desc, eq } from "drizzle-orm";
 import { backupDatabase, verifyBackup } from "../../../scripts/sqlite-tools";
@@ -8,8 +9,21 @@ import { RequestError } from "../http";
 import type { AppDatabase } from "./index";
 import { managedBackups } from "./schema";
 
+const backupRetention = 5;
+
 function backupDirectory(source: string) {
   return `${resolve(source)}.backups`;
+}
+
+async function pruneBackups(db: AppDatabase, source: string) {
+  const directory = backupDirectory(source);
+  const backups = db.select({ path: managedBackups.path }).from(managedBackups)
+    .orderBy(desc(managedBackups.createdAt), managedBackups.path).all()
+    .filter(backup => dirname(backup.path) === directory);
+  for (const backup of backups.slice(backupRetention)) {
+    db.delete(managedBackups).where(eq(managedBackups.path, backup.path)).run();
+    await rm(backup.path, { force: true });
+  }
 }
 
 export function backupStatus(db: AppDatabase, source: string): BackupStatus {
@@ -31,6 +45,7 @@ export async function createCatalogueBackup(db: AppDatabase, source: string) {
   catch { throw new RequestError(500, "Could not create a verified backup. Check that the backup folder is writable and has free space, then try again."); }
   const now = new Date().toISOString();
   db.insert(managedBackups).values({ path: destination, createdAt: now, verifiedAt: now }).run();
+  await pruneBackups(db, source);
   return backupStatus(db, source);
 }
 

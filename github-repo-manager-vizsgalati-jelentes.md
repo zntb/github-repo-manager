@@ -14,7 +14,7 @@ Mért eredmények:
 | Függőségek | `npm ci` | 243 csomag, 0 sebezhetőség |
 | Típusellenőrzés | `npm run typecheck` | hibátlan |
 | Lint | `npm run lint` | hibátlan, 0 figyelmeztetés |
-| Unit tesztek | `npm run test:unit` | 17 fájl, **48/48 sikeres** |
+| Unit tesztek | `npm run test:unit` | 17 fájl, **49/49 sikeres** |
 | Éles build | `npm run build` | sikeres, 18 útvonal |
 | Indítási füstteszt | `npm run smoke` | sikeres |
 | Böngészős tesztek | `npx playwright test` | **28/28 sikeres** (1,2 perc) |
@@ -82,7 +82,7 @@ Javítás kész:
 
 ### H4 – Elavult számok a dokumentációban – alacsony – **javítva**
 
-A `recommendations.md` ezt írja: „44 unit tests and 26 Chromium tests per platform”. A tényleges szám ma 48 unit teszt és 28 böngészős teszt. A `build-plan.md` mind a 43 pontja kész.
+A `recommendations.md` ezt írja: „44 unit tests and 26 Chromium tests per platform”. A tényleges szám ma 49 unit teszt és 28 böngészős teszt. A `build-plan.md` mind a 43 pontja kész.
 
 Javítás kész:
 
@@ -90,13 +90,22 @@ Javítás kész:
 - A `build-plan.md` és a `README.md` nem tartalmaz elavult darabszámot. A `build-plan.md` 2026-12-01-i naplóbejegyzése történeti adat, ezért marad.
 - Újramérés: typecheck, lint, 48/48 unit teszt, build, smoke teszt és 28/28 böngészős teszt zöld.
 
-### H5 – A biztonsági mentés nem kér vaultot, és nincs darabszám-korlát – alacsony
+### H5 – A biztonsági mentés nem kér vaultot, és nincs darabszám-korlát – alacsony – **javítva (a darabszám-korlát)**
 
 A `POST /api/backup` zárt vault mellett is fut (201). A mentés csak rejtjelezett titkot tartalmaz, ezért ez önmagában nem hiba. Viszont nincs korlát: minden hívás új fájlt ír a `catalogue.sqlite3.backups` mappába, és nincs törlési szabály. Hosszú távon ez megtöltheti a lemezt.
 
 Bizonyíték: `src/server/db/backup.ts`, `createCatalogueBackup` (nincs retention).
 
 Javítás: tartsuk meg az utolsó N mentést, és töröljük a régieket; vagy kérjünk vaultot a mentéshez.
+
+Javítás kész:
+
+- A `src/server/db/backup.ts` új `pruneBackups` függvényt kapott. Új mentés után a program az utolsó öt mentést (`backupRetention = 5`) tartja meg a `.backups` mappában, a régebbiek sorát és fájlját törli.
+- A sorrend egyezik a `backupStatus` sorrendjével, tehát a „latest” mindig megmarad.
+- A README kimondja a korlátot: „The app keeps the five most recent copies and deletes older ones.”
+- Új unit teszt: `tests/backup.test.ts` „keeps five catalog backup files and removes the older copies”. Hét mentés után öt sor és öt fájl marad.
+- A vault nélküli mentés szándékos maradt. A mentés csak rejtjelezett titkot tartalmaz, ezért ez nem hiba.
+- Újramérés: typecheck, lint, 49/49 unit teszt, build, smoke teszt és 28/28 böngészős teszt zöld.
 
 ### H6 – Üres alapértelmezett ág átmegy az ellenőrzésen – alacsony
 
@@ -155,4 +164,4 @@ A `startVaultSession` nem számolja a hibás jelszópróbákat. A scrypt (N=2^17
 1. ~~H1 (biztonsági fejlécek)~~ – kész, commit `dbbcac7`.
 2. ~~H2 (GET írás)~~ – kész.
 3. ~~H3 (három alprojekt korlátja)~~ és ~~H4 (dokumentáció)~~ – kész.
-4. H5 (mentés-korlát) és H8 (nyitási korlát) – kényelmi és biztonsági javítás.
+4. ~~H5 (mentés-korlát)~~ – kész. H8 (nyitási korlát) – biztonsági javítás.
