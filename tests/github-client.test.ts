@@ -31,6 +31,16 @@ test("rejects malformed identities and redirects before a second request", async
   await expect(client.user("fixture-token")).rejects.toMatchObject({ code: "invalid-response" });
 });
 
+test("rejects a repository response with an empty default branch", async () => {
+  const locator = { owner: "test", name: "fixture" };
+  for (const defaultBranch of ["", "x".repeat(1025)]) {
+    const client = new GitHubClient(async () => Response.json({ ...fixtureRepository, default_branch: defaultBranch }));
+    await expect(client.repository("fixture-token", locator)).rejects.toMatchObject({ code: "invalid-response" });
+  }
+  const client = new GitHubClient(async () => Response.json(fixtureRepository));
+  await expect(client.repository("fixture-token", locator)).resolves.toMatchObject({ defaultBranch: "main" });
+});
+
 test("timeouts and HTTP failures expose only sanitized outcomes", async () => {
   const slow = new GitHubClient(async (_input, init) => {
     await new Promise<void>((_resolve, reject) => {

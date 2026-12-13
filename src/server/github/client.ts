@@ -134,8 +134,7 @@ function readRepository(data: unknown): RemoteRepository {
   return {
     nodeId: nonEmpty(row.node_id), owner, name, fullName, webUrl,
     description: optionalText(row.description, 4096), visibility: row.visibility, archived: row.archived, fork: row.fork,
-    defaultBranch: typeof row.default_branch === "string" && row.default_branch.length <= 1024
-      ? row.default_branch : nonEmpty(row.default_branch, 1024),
+    defaultBranch: nonEmpty(row.default_branch, 1024),
     githubCreatedAt: created, githubUpdatedAt: githubDate(row.updated_at), githubPushedAt: githubDate(row.pushed_at),
   };
 }

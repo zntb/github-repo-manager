@@ -14,7 +14,7 @@ Mért eredmények:
 | Függőségek | `npm ci` | 243 csomag, 0 sebezhetőség |
 | Típusellenőrzés | `npm run typecheck` | hibátlan |
 | Lint | `npm run lint` | hibátlan, 0 figyelmeztetés |
-| Unit tesztek | `npm run test:unit` | 17 fájl, **49/49 sikeres** |
+| Unit tesztek | `npm run test:unit` | 17 fájl, **50/50 sikeres** |
 | Éles build | `npm run build` | sikeres, 18 útvonal |
 | Indítási füstteszt | `npm run smoke` | sikeres |
 | Böngészős tesztek | `npx playwright test` | **28/28 sikeres** (1,2 perc) |
@@ -82,7 +82,7 @@ Javítás kész:
 
 ### H4 – Elavult számok a dokumentációban – alacsony – **javítva**
 
-A `recommendations.md` ezt írja: „44 unit tests and 26 Chromium tests per platform”. A tényleges szám ma 49 unit teszt és 28 böngészős teszt. A `build-plan.md` mind a 43 pontja kész.
+A `recommendations.md` ezt írja: „44 unit tests and 26 Chromium tests per platform”. A tényleges szám ma 50 unit teszt és 28 böngészős teszt. A `build-plan.md` mind a 43 pontja kész.
 
 Javítás kész:
 
@@ -107,7 +107,7 @@ Javítás kész:
 - A vault nélküli mentés szándékos maradt. A mentés csak rejtjelezett titkot tartalmaz, ezért ez nem hiba.
 - Újramérés: typecheck, lint, 49/49 unit teszt, build, smoke teszt és 28/28 böngészős teszt zöld.
 
-### H6 – Üres alapértelmezett ág átmegy az ellenőrzésen – alacsony
+### H6 – Üres alapértelmezett ág átmegy az ellenőrzésen – alacsony – **javítva**
 
 A `client.ts` `readRepository` függvényében ez a sor gyakorlatilag nem ellenőriz:
 
@@ -119,6 +119,12 @@ defaultBranch: typeof row.default_branch === "string" && row.default_branch.leng
 Az `""` sztring átmegy, mert az első ág igaz rá. Utána a commit lekérés nem küld `sha` paramétert. A GitHub ezt nem szokta küldeni, ezért a gyakorlati hatás kicsi.
 
 Javítás: `nonEmpty(row.default_branch, 1024)` használata a feltétel helyett.
+
+Javítás kész:
+
+- A `src/server/github/client.ts` `readRepository` függvénye most csak `nonEmpty(row.default_branch, 1024)`-et használ. Az üres vagy 1024 karakternél hosszabb ágnév `invalid-response` hibát ad, mint a többi mező.
+- Új unit teszt: `tests/github-client.test.ts` „rejects a repository response with an empty default branch”. Üres és túl hosszú ágat elutasít, a helyes `main` értéket elfogadja.
+- Újramérés: typecheck, lint, 50/50 unit teszt, build, smoke teszt és 28/28 böngészős teszt zöld.
 
 ### H7 – Titkok memóriabeli élettartama – alacsony
 
