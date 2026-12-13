@@ -1,0 +1,38 @@
+# Javaslatok
+
+Ez a fájl a következő munkák listája. A 2026-12-09-i vizsgálati jelentés H1–H8 hibái javítva vannak (commitok: `dbbcac7`, `9ba6adb`, `d569957`, `27d220c`, `1354210`, `2306d87`, `3afad31`, `ecfbf2b`). A nyitott pontok itt vannak.
+
+## Első három, mert kicsi munka és nagy haszon
+
+1. **Katalógus export (CSV/JSON).** Az adat ma csak SQLite-ban él. Egy „Export” gomb a katalóguson (név, stack, címkék, jegyzetszám, utolsó szinkron) sokat segít. Titkot és tokent nem tartalmazhat.
+2. **Jobb hibaüzenet rossz token típusnál.** A klasszikus `ghp_...` tokent a rendszer elutasítja, de nem mondja meg, hogy ez a baj. Egy pontos üzenet („Fine-grained token kell, `github_pat_...`”) egy sor munka.
+3. **„Nem mentett módosítás” javítása a `DraftForm`-ban.** A `src/app/draft-form.tsx` csak az `initial` kulcsait figyeli. Ha később új mező jön, a jelzés elmarad. A figyelést az összes mezőre kell tenni.
+
+## Felhasználói élmény
+
+| Javaslat | Haszon | Munka |
+| --- | --- | --- |
+| Relatív idő („2 órával ezelőtt”) az utolsó szinkronnál | gyorsabb áttekintés | kicsi |
+| Üres katalógusnál három lépéses kezdőútmutató (vault, token, import) | könnyebb első indítás | kicsi |
+| „Needs attention” soroknál a kiváltó ok rövid magyarázata | kevesebb bizonytalanság | kicsi |
+| `/` billentyű a keresőmezőre ugrik, `Esc` zárja a paneleket | gyorsabb billentyűs használat | kicsi |
+| Keresés a jegyzetek szövegében is | jobb megtalálás | közepes |
+| Sűrű táblázat nézet sok repónál | kevesebb görgetés | közepes |
+| Bulk szinkronnál hátralévő darabszám és becsült idő | kiszámíthatóbb várakozás | kicsi |
+
+## Hibamentes futás és tesztelés
+
+| Javaslat | Miért fontos | Munka |
+| --- | --- | --- |
+| Firefox és WebKit a Playwright konfigban, először egy szűk füstteszttel | ma csak Chromium fut | közepes |
+| `npm run test:live` ütemezett CI futtatása teszt-tokennel | a GitHub API változását korán jelzi | közepes |
+| Gyors `quick_check` induláskor, látható figyelmeztetéssel | sérült katalógust azonnal jelez | kicsi |
+| Migráció előtt automatikus mentés-emlékeztető | frissítéskor nem vész el adat | közepes |
+| `detectorVersion` növelése szabályváltozásnál (megjegyzés és teszt) | a régi szkennelés ne számítson késznek | kicsi |
+| `npm audit` a release workflow-ban | ismert sebezhetőség kiszűrése | kicsi |
+| Útvonal-teszt szóközzel és OneDrive mappával Windows-on | ritka, de bosszantó hiba | kicsi |
+| Egyszerű `/api/health` végpont (állapot, vault, verzió) | gyorsabb hibakeresés | kicsi |
+
+## Szándékosan kizárva
+
+Ütemezett szinkron és felhős hosztolás. A `build-plan.md` ezeket kizárja, és a helyi, egyfelhasználós modellhez nem illenek.
