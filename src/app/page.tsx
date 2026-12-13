@@ -16,7 +16,7 @@ import { FavoriteToggle } from "./favorite-toggle";
 import { SavedCatalogueViews } from "./saved-catalogue-views";
 import { Pagination } from "./pagination";
 import { DatabaseFailure } from "./recovery/database-failure";
-import { Archive, Download, Search } from "lucide-react";
+import { Archive, Download, FileDown, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from "@/components/ui/empty";
@@ -82,6 +82,7 @@ export default async function CataloguePage({ searchParams }: {
   const stacks = options(catalogue.flatMap(entry => [entry.primary, ...entry.tags]), filters.stack);
   const personalTags = options(catalogue.flatMap(entry => entry.personalTags), filters.personalTag);
   const views = savedCatalogueViews(db);
+  const exportHref = `/api/export?format=csv${query ? `&${query}` : ""}`;
 
   return (
     <>
@@ -90,7 +91,11 @@ export default async function CataloguePage({ searchParams }: {
           <h1>Repository catalogue</h1>
           <p>Browse your GitHub repositories and keep setup details in one place.</p>
         </div>
-        <Link data-slot="button" className={buttonVariants({ size: "lg" })} href="/import"><Download data-icon="inline-start" />Import repositories</Link>
+        <div className="inline-actions">
+          {catalogue.length > 0 && <a data-slot="button" className={buttonVariants({ variant: "outline", size: "lg" })}
+            href={exportHref} download><FileDown data-icon="inline-start" />Export CSV</a>}
+          <Link data-slot="button" className={buttonVariants({ size: "lg" })} href="/import"><Download data-icon="inline-start" />Import repositories</Link>
+        </div>
       </div>
       {(catalogue.length > 0 || views.length > 0) && <SavedCatalogueViews views={views} query={query} />}
       {catalogue.length === 0 ? (

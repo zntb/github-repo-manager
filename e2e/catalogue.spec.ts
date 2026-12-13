@@ -36,6 +36,23 @@ test("filters and sorts locally with GitHub unavailable and opens a labelled ove
   await expect(page.getByText("Local only")).toBeVisible();
 });
 
+test("exports the filtered catalogue as a download without secrets", async ({ app, page }) => {
+  await page.goto(app.origin);
+  seedRepository(app.path, { id: "exported", name: "exported" });
+  await page.reload();
+  const csv = await page.request.get(`${app.origin}/api/export?format=csv&visibility=private`);
+  expect(csv.status()).toBe(200);
+  expect(csv.headers()["content-type"]).toContain("text/csv");
+  expect(csv.headers()["content-disposition"]).toContain("attachment");
+  const body = await csv.text();
+  expect(body.split("\r\n")[0]).toContain("Repository,Owner,Visibility");
+  expect(body).toContain("alpha/exported,alpha,private");
+  expect(body).not.toContain("github_pat");
+  const json = await (await page.request.get(`${app.origin}/api/export?format=json`)).json();
+  expect(json.repositories).toContainEqual(expect.objectContaining({ fullName: "alpha/exported", notes: "0" }));
+  await expect(page.getByRole("link", { name: "Export CSV" })).toHaveAttribute("download", "");
+});
+
 test("keeps repository rows, filters and navigation usable on a narrow phone", async ({ app, page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto(app.origin);
