@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { draftBaseline, draftChanged } from "./draft-state";
 import { PostForm } from "./post-form";
 
 let dirtyForms = 0;
@@ -50,16 +51,17 @@ export function DraftForm({ initial, save, resetOnSave = false, onSaved, classNa
     event.preventDefault();
     if (saving.current) return;
     const form = event.currentTarget;
-    const fields = Object.fromEntries(new FormData(form));
+    const data = new FormData(form);
+    const fields = Object.fromEntries(data);
     saving.current = true;
     setPending(true);
     try {
       if (!await save(fields)) return;
       if (resetOnSave) {
         form.reset();
-        baseline.current = initial;
+        baseline.current = draftBaseline(new FormData(form));
       } else {
-        baseline.current = Object.fromEntries(Object.keys(initial).map(key => [key, String(fields[key] ?? "")]));
+        baseline.current = draftBaseline(data);
       }
       setDirty(false);
       onSaved?.();
@@ -70,8 +72,7 @@ export function DraftForm({ initial, save, resetOnSave = false, onSaved, classNa
   }
 
   return <PostForm className={className} busy={pending} onSubmit={submit} onChange={(event) => {
-    const fields = new FormData(event.currentTarget);
-    setDirty(Object.entries(baseline.current).some(([key, value]) => fields.get(key) !== value));
+    setDirty(draftChanged(baseline.current, new FormData(event.currentTarget)));
   }}>
     {children}
     {dirty && <p role="status">Unsaved changes</p>}
