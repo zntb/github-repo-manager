@@ -34,10 +34,24 @@ export function validToken(value: unknown): value is string {
   return typeof value === "string" && /^github_pat_[a-z\d_]{1,490}$/i.test(value);
 }
 
+/** Explains why a token was refused, so a wrong token type is not a mystery. */
+export function tokenProblem(value: unknown) {
+  const generic = "Enter a fine-grained GitHub personal access token.";
+  if (typeof value !== "string" || !value.trim()) return generic;
+  const token = value.trim();
+  if (/^ghp_/i.test(token)) {
+    return "Classic ghp_ tokens are not supported. Create a fine-grained token; it starts with github_pat_.";
+  }
+  if (/^(gho|ghu|ghs|ghr|github_pat_\d+_[a-z\d]+_)/i.test(token) || !/^github_pat_/i.test(token)) {
+    return "This is not a fine-grained token. It must start with github_pat_.";
+  }
+  return "This fine-grained token is not valid. Copy it again from GitHub.";
+}
+
 export async function connectCredential(request: NextRequest, fields: Record<string, unknown>) {
   const session = requireVault(request);
   const { token, ownerKind, resourceOwner, label } = fields;
-  if (!validToken(token)) throw new RequestError(400, "Enter a fine-grained GitHub personal access token.");
+  if (!validToken(token)) throw new RequestError(400, tokenProblem(token));
   if ((ownerKind !== "personal" && ownerKind !== "organization") ||
     typeof resourceOwner !== "string" || !validOwner(resourceOwner.trim()) ||
     typeof label !== "string" || !label.trim() || label.trim().length > 100) {
@@ -107,7 +121,8 @@ export async function manageCredential(request: NextRequest, fields: Record<stri
     disconnectCredential(db, credentialId);
     return credentialDtoList();
   }
-  if (action !== "replace" || !validToken(token)) throw new RequestError(400, "Enter a fine-grained GitHub personal access token.");
+  if (action !== "replace") throw new RequestError(400, "Enter a fine-grained GitHub personal access token.");
+  if (!validToken(token)) throw new RequestError(400, tokenProblem(token));
   const session = requireVault(request);
   const saved = getCredential(credentialId, db);
   try {

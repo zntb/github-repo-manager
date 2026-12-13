@@ -27,6 +27,10 @@ test("connects two logins and different resource owners without returning tokens
     await page.getByRole("button", { name: "Connect credential" }).click();
   }
 
+  await connect("Work", "organization", "workspace", `ghp_${"a".repeat(36)}`);
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("Classic ghp_ tokens are not supported.");
+  await expect(page.getByLabel("Fine-grained GitHub token")).toHaveValue("");
+
   await connect("Work", "organization", "workspace", "github_pat_fixture_bad");
   await expect(page.getByRole("main").getByRole("alert")).toContainText("GitHub rejected this token.");
   await expect(page.getByLabel("Fine-grained GitHub token")).toHaveValue("");

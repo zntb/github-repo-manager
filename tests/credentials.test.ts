@@ -2,8 +2,19 @@ import { randomBytes } from "node:crypto";
 import { expect, test } from "vitest";
 import { openDatabase } from "../src/server/db";
 import { accounts, credentials, repositories, repositoryCredentials, secrets, validators } from "../src/server/db/schema";
-import { disconnectCredential, getCredential, preferCredential, replaceCredentialRecord } from "../src/server/github/credentials";
+import { disconnectCredential, getCredential, preferCredential, replaceCredentialRecord, tokenProblem, validToken } from "../src/server/github/credentials";
 import { encryptedSecret, readSecret } from "../src/server/vault";
+
+test("explains a refused token by its type", () => {
+  expect(validToken("github_pat_fixture_alpha")).toBe(true);
+  expect(validToken("ghp_" + "a".repeat(36))).toBe(false);
+  expect(tokenProblem("")).toContain("fine-grained GitHub personal access token");
+  expect(tokenProblem(undefined)).toContain("fine-grained GitHub personal access token");
+  expect(tokenProblem("ghp_" + "a".repeat(36))).toContain("Classic ghp_ tokens are not supported");
+  expect(tokenProblem("gho_fixture")).toContain("must start with github_pat_");
+  expect(tokenProblem("plain-text")).toContain("must start with github_pat_");
+  expect(tokenProblem("github_pat_ with space")).toContain("not valid");
+});
 
 test("rotation verifies account identity, invalidates the old revision, and disconnect isolates links", () => {
   const { client, orm } = openDatabase(":memory:");
