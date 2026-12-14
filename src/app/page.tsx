@@ -12,6 +12,7 @@ import { credentials } from "@/server/db/schema";
 import { bulkState } from "@/server/github/bulk";
 import { BulkSync } from "./bulk-sync";
 import { SyncRecovery } from "./sync-recovery";
+import { RelativeTime } from "./relative-time";
 import { FavoriteToggle } from "./favorite-toggle";
 import { SavedCatalogueViews } from "./saved-catalogue-views";
 import { Pagination } from "./pagination";
@@ -43,6 +44,7 @@ function RepositoryList({ entries }: { entries: CatalogueEntry[] }) {
             <TableCell role="cell">
               <span className="mobile-field" aria-hidden="true">Sync</span>
               <Badge variant={entry.syncStatus === "complete" ? "default" : "secondary"}>{catalogueSyncLabels[entry.syncStatus]}</Badge>
+              {entry.latestSync && <span className="table-tags">Last attempt <RelativeTime value={entry.latestSync.attemptedAt} /></span>}
               {entry.access !== "local" && entry.latestSync && entry.syncStatus !== "complete" &&
                 <div className="table-tags"><SyncRecovery failure={entry.latestSync} repositoryId={entry.id} /></div>}
             </TableCell>

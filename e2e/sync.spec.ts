@@ -20,6 +20,12 @@ test("refreshes the default-branch commit while a local note is edited and prese
 
   await page.getByRole("link", { name: "Overview" }).click();
   await expect(page.getByText("Fixture commit", { exact: false })).toBeVisible();
+  const recentSync = /^(Just now|\d+ minutes? ago)$/;
+  const lastAttempt = /Last attempt (Just now|\d+ minutes? ago)/;
+  await expect(page.getByText(recentSync).first()).toBeVisible();
+  await page.getByRole("link", { name: "Catalogue" }).click();
+  await expect(page.getByRole("row").filter({ hasText: "alpha/core" })).toContainText(lastAttempt);
+  await page.getByRole("link", { name: "alpha/core" }).click();
   await githubState(app.path, { failCommits: true });
   await page.getByRole("button", { name: "Sync from GitHub" }).click();
   await expect(page.getByText("stale snapshot", { exact: false })).toBeVisible();

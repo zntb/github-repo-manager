@@ -159,7 +159,8 @@ test("shows sync recovery actions and retries only visible incomplete repositori
   await expect(table.getByRole("link", { name: "Review stack scan" })).toHaveAttribute("href", `${corePath}?section=stack`);
   await expect(table.getByRole("link", { name: "Check connection" })).toHaveAttribute("href", "/connections");
   await expect(table.getByText("Next eligible retry")).toBeVisible();
-  await expect(table.locator("time")).toHaveAttribute("datetime", new Date(limited.retryAt!).toISOString());
+  await expect(table.getByText("Next eligible retry").locator("time").first())
+    .toHaveAttribute("datetime", new Date(limited.retryAt!).toISOString());
   await expect(page.getByRole("button", { name: "Retry visible incomplete syncs (3)" })).toBeVisible();
 
   const url = `${app.origin}/?view=attention&search=alpha%2Fcore`;

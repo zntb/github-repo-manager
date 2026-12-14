@@ -18,6 +18,7 @@ import { RepositoryStack } from "./stack";
 import { SyncRepository } from "./sync";
 import { PersonalTags } from "./personal-tags";
 import { DatabaseFailure } from "../../recovery/database-failure";
+import { RelativeTime } from "../../relative-time";
 
 function LocalDate({ value, fallback = "Unavailable" }: { value?: string | null; fallback?: string }) {
   if (!value) return fallback;
@@ -77,8 +78,8 @@ export default async function RepositoryPage({ params, searchParams }: {
             sync?.commitState === "empty" ? "Repository is empty" : "Unavailable"}</dd></div>
           <div><dt>Latest default-branch commit date</dt><dd><LocalDate value={sync?.commitDate} /></dd></div>
           <div><dt>Last local edit</dt><dd><LocalDate value={repository.localEditedAt} fallback="Never edited" /></dd></div>
-          <div><dt>Last sync attempt</dt><dd><LocalDate value={sync?.attemptedAt} fallback="Never synced" /></dd></div>
-          <div><dt>Last complete sync</dt><dd><LocalDate value={sync?.completedAt} fallback="Never synced" /></dd></div>
+          <div><dt>Last sync attempt</dt><dd><RelativeTime value={sync?.attemptedAt} fallback="Never synced" /></dd></div>
+          <div><dt>Last complete sync</dt><dd><RelativeTime value={sync?.completedAt} fallback="Never synced" /></dd></div>
         </dl>
       </section>
       <SyncRepository repositoryId={id} enabled={links.length > 0} latest={repository.latestSync} />
