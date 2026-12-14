@@ -12,6 +12,11 @@ test("the loopback catalogue is usable from the keyboard", async ({ app, page })
   await expect(page.getByRole("heading", { name: "Repository catalogue" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "No repositories yet" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
+  const guide = page.getByRole("region", { name: "Get started in three steps" });
+  await expect(guide.getByRole("listitem")).toHaveCount(3);
+  await expect(guide.getByRole("link", { name: "Open Vault" })).toHaveAttribute("href", "/vault");
+  await expect(guide.getByRole("link", { name: "Open Connections" })).toHaveAttribute("href", "/connections");
+  await expect(guide.getByRole("link", { name: "Open Import" })).toHaveAttribute("href", "/import");
 });
 
 test("filters and sorts locally with GitHub unavailable and opens a labelled overview", async ({ app, page }) => {

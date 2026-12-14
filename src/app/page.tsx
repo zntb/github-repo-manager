@@ -101,15 +101,31 @@ export default async function CataloguePage({ searchParams }: {
       </div>
       {(catalogue.length > 0 || views.length > 0) && <SavedCatalogueViews views={views} query={query} />}
       {catalogue.length === 0 ? (
-        <section className="empty" aria-labelledby="catalogue-empty">
-          <Empty>
-            <EmptyHeader>
-              <EmptyMedia variant="icon"><Archive aria-hidden="true" /></EmptyMedia>
-              <h2 id="catalogue-empty">No repositories yet</h2>
-              <EmptyDescription>Import from a connected GitHub account to start your catalogue.</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        </section>
+        <>
+          <section className="empty" aria-labelledby="catalogue-empty">
+            <Empty>
+              <EmptyHeader>
+                <EmptyMedia variant="icon"><Archive aria-hidden="true" /></EmptyMedia>
+                <h2 id="catalogue-empty">No repositories yet</h2>
+                <EmptyDescription>Import from a connected GitHub account to start your catalogue.</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          </section>
+          <section className="panel start-guide" aria-labelledby="start-guide-heading">
+            <h2 id="start-guide-heading">Get started in three steps</h2>
+            <ol className="start-steps">
+              <li><strong>Set up the vault</strong>
+                <p>Choose a passphrase. The app keeps GitHub tokens encrypted in the vault.</p>
+                <Link href="/vault">Open Vault</Link></li>
+              <li><strong>Add a fine-grained token</strong>
+                <p>Create a token with Contents read-only and select the resource owner, then save it in Connections.</p>
+                <Link href="/connections">Open Connections</Link></li>
+              <li><strong>Import repositories</strong>
+                <p>Select the repositories the token can reach and add them to the catalogue.</p>
+                <Link href="/import">Open Import</Link></li>
+            </ol>
+          </section>
+        </>
       ) : (
         <>
           <nav className="detail-nav" aria-label="Catalogue views">

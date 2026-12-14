@@ -90,6 +90,12 @@ body { display: grid; grid-template-columns: 14rem minmax(0, 1fr); align-content
 .panel > p, .panel > form, .panel > h3, .panel > [data-slot="alert"] { margin-block: .75rem; }
 .panel > :last-child { margin-bottom: 0; }
 .empty { padding: clamp(1rem, 4vw, 2rem); }
+.empty + .panel { margin-top: 1rem; }
+.start-steps { margin: 0; padding-left: 1.35rem; max-width: 70ch; }
+.start-steps li + li { margin-top: .85rem; }
+.start-steps strong { display: block; }
+.start-steps p { color: var(--muted-foreground); font-size: .9rem; margin: .2rem 0 .35rem; }
+.start-steps a { font-weight: 600; }
 .record-list { list-style: none; padding: 0; margin: .85rem 0; }
 .record-list li { padding: .85rem 0; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; }
 .record-list li > label { font-weight: 600; }
