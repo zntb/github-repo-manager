@@ -30,6 +30,8 @@ jobs:
           package-manager-cache: false
       - name: Clean dependency install
         run: npm ci
+      - name: Dependency audit
+        run: npm audit --audit-level=high
       - name: Type check
         run: npm run typecheck
       - name: Lint
