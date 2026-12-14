@@ -1,14 +1,42 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import type { RepositoryLocator } from "../../lib/repository";
-import { normalizeTag, rankTags, type Detection, type StackEvidence, type StackTag } from "../../lib/stack";
+import {
+  normalizeTag, rankTags, stackTags, tagAliases, type Detection, type StackEvidence, type StackTag,
+} from "../../lib/stack";
 import { GitHubFailure, type ContentEntry, type GitHubClient, type Token } from "./client";
-import { allowedFile, evidenceLimit, markerTags, safeDirectory, workspaceRoots } from "./stack-paths";
+import { allowedFile, evidenceLimit, manifestNames, manifestRules, markerTags, safeDirectory, workspaceRoots } from "./stack-paths";
 
+/**
+ * Bump this in the same change as any detection rule: marker files, manifest
+ * dependencies, workspace roots, a scan limit, tag order, or a tag alias.
+ * A saved scan is reused only when its version matches, so an old result does
+ * not hide a new rule. Then update the version and the fingerprint in
+ * `tests/detector-version.test.ts`.
+ */
 export const detectorVersion = 1;
 const maxRequests = 22;
 const maxFiles = 18;
 const maxBytes = 256 * 1024;
 const maxChildProjects = 3;
+
+/** Every input of a detection result. The fingerprint test guards it. */
+export function detectionRules() {
+  return {
+    version: detectorVersion,
+    limits: { requests: maxRequests, files: maxFiles, bytes: maxBytes, childProjects: maxChildProjects, fileBytes: evidenceLimit },
+    manifests: manifestNames,
+    manifestRules,
+    markers: markerTags,
+    workspaces: workspaceRoots,
+    tags: stackTags,
+    aliases: tagAliases,
+  };
+}
+
+export function rulesFingerprint() {
+  return createHash("sha256").update(JSON.stringify(detectionRules())).digest("hex");
+}
 
 type EvidenceClient = Pick<GitHubClient, "contents" | "languages">;
 
@@ -32,14 +60,16 @@ function manifestEvidence(entry: ContentEntry, content: string, hasTsConfig: boo
   if (entry.name === "package.json") {
     const fields = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
     const dependencies = new Set(fields.flatMap(field => parsed[field] === undefined ? [] : Object.keys(asObject(parsed[field]))));
-    if (dependencies.has("next")) add("Next.js", "Dependency next");
-    if (dependencies.has("react")) add("React", "Dependency react");
-    if (dependencies.has("typescript")) add("TypeScript", "Dependency typescript");
-    else if (!hasTsConfig) add("JavaScript", "JavaScript package manifest");
+    for (const [name, tag] of Object.entries(manifestRules.package)) {
+      if (dependencies.has(name)) add(tag, `Dependency ${name}`);
+    }
+    if (!dependencies.has("typescript") && !hasTsConfig) add("JavaScript", "JavaScript package manifest");
   } else {
     add("PHP", "PHP package manifest");
     const required = parsed.require === undefined ? {} : asObject(parsed.require);
-    if (Object.hasOwn(required, "laravel/framework")) add("Laravel", "Dependency laravel/framework");
+    for (const [name, tag] of Object.entries(manifestRules.composer)) {
+      if (Object.hasOwn(required, name)) add(tag, `Dependency ${name}`);
+    }
   }
   return result;
 }

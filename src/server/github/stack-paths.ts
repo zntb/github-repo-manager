@@ -11,6 +11,11 @@ export const markerTags: Record<string, StackTag> = {
   "foundry.toml": "Solidity",
 };
 
+export const manifestRules = {
+  package: { next: "Next.js", react: "React", typescript: "TypeScript" } as Record<string, StackTag>,
+  composer: { "laravel/framework": "Laravel" } as Record<string, StackTag>,
+};
+
 export const workspaceRoots = ["apps", "packages"] as const;
 export const evidenceLimit = 48 * 1024;
 export const safeDirectory = (value: string) => /^(?!\.{1,2}$)[a-z\d._-]{1,100}$/i.test(value);

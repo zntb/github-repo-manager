@@ -2,6 +2,9 @@ export const stackTags = ["Next.js", "Laravel", "React", "Solidity", "Rust", "Go
 export type StackTag = typeof stackTags[number];
 export type PrimaryStack = StackTag | "Unclassified";
 
+/** Extra names GitHub can report, mapped to a stack tag. */
+export const tagAliases: Record<string, StackTag> = { ts: "TypeScript", js: "JavaScript", golang: "Go" };
+
 export interface StackEvidence {
   tag: StackTag;
   path: string;
@@ -26,9 +29,7 @@ export interface Overrides {
 
 const stackKey = (name: string) => name.toLowerCase().replace(/[\s._-]/g, "");
 const tagsByKey = new Map<string, StackTag>(stackTags.map(tag => [stackKey(tag), tag]));
-tagsByKey.set("ts", "TypeScript");
-tagsByKey.set("js", "JavaScript");
-tagsByKey.set("golang", "Go");
+for (const [alias, tag] of Object.entries(tagAliases)) tagsByKey.set(alias, tag);
 
 export function normalizeTag(name: string) {
   return tagsByKey.get(stackKey(name));
