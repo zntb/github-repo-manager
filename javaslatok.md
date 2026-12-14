@@ -42,8 +42,10 @@ A bulk szinkron panel a hátralévő darabszámot és becsült időt is mutatja.
 | ~~Migráció előtt automatikus mentés-emlékeztető~~ | frissítéskor nem vész el adat | kész, `330028a` |
 | ~~`detectorVersion` növelése szabályváltozásnál (megjegyzés és teszt)~~ | a régi szkennelés ne számítson késznek | kész, `3b518f4` |
 | ~~`npm audit` a release workflow-ban~~ | ismert sebezhetőség kiszűrése | kész, `eddc0e2` |
-| Útvonal-teszt szóközzel és OneDrive mappával Windows-on | ritka, de bosszantó hiba | kicsi |
+| ~~Útvonal-teszt szóközzel és OneDrive mappával Windows-on~~ | ritka, de bosszantó hiba | kész, `c653562` |
 | Egyszerű `/api/health` végpont (állapot, vault, verzió) | gyorsabb hibakeresés | kicsi |
+
+Az útvonal-teszt két szinten fut. A `tests/database.test.ts` a `OneDrive - Contoso/My Catalogue/catalogue file.sqlite3` útvonalon nyitja a katalógust, ír egy sort, bezárja, majd újra megnyitja. Az `e2e/paths.spec.ts` ezen az útvonalon indítja az alkalmazást: jegyzetet ír, mentést készít (a `<fájl>.backups` a szóközös mappában jön létre), újraindítás után pedig ugyanaz az adat látszik. A `databasePath()` tesztje a szóközös `LOCALAPPDATA` és `XDG_DATA_HOME` esetet is lefedi. Közben egy e2e flake-et is javítottam: a `setup-profiles` teszt a feloldás után újratölt (`0ccf8f4`).
 
 A release workflow (`release-checks.yml`) minden jobja a `npm ci` után futtatja a `npm audit --audit-level=high` parancsot. Magas vagy kritikus találat esetén a build elbukik. A `tests/release-workflow.test.ts` ellenőrzi a lépést, a küszöböt és azt, hogy a telepítés után fut. Helyben a parancs most „found 0 vulnerabilities” eredménnyel zöld.
 

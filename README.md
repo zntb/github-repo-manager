@@ -101,7 +101,7 @@ Leave account and organization permissions unset. The app can verify the signed-
 | Windows | `%LOCALAPPDATA%\github-repo-manager\catalogue.sqlite3` |
 | Linux | `$XDG_DATA_HOME/github-repo-manager/catalogue.sqlite3` when XDG_DATA_HOME is absolute. Otherwise `~/.local/share/github-repo-manager/catalogue.sqlite3`. |
 
-Set `REPO_MANAGER_DB_PATH` before starting the app or using the database commands to select a local file.
+Set `REPO_MANAGER_DB_PATH` before starting the app or using the database commands to select a local file. The path can contain spaces and a synced folder name such as `OneDrive - Contoso`. The app opens and writes the file there, and it puts the `.backups` folder next to it. `tests/database.test.ts` and `e2e/paths.spec.ts` cover this.
 
 ```powershell
 $env:REPO_MANAGER_DB_PATH = 'D:\Data\repo-manager\catalogue.sqlite3'
