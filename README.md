@@ -224,3 +224,5 @@ Select an authorized test repository with a commit on its default branch and a r
 - `REPO_MANAGER_LIVE_OWNER_KIND` set to `organization` for an organization-owned repository. The default is `personal`.
 
 The check imports that repository into a temporary catalogue and verifies the default-branch commit and stack evidence saved for it. It reports the platform and stage without printing tokens, repository identifiers, or contents. The normal release workflow uses fixtures.
+
+The [Live GitHub check workflow](.github/workflows/live-github.yml) runs the same command every Monday at 05:30 UTC, and on demand. Add `REPO_MANAGER_LIVE_TOKEN` as a repository secret, and `REPO_MANAGER_LIVE_REPOSITORY` and `REPO_MANAGER_LIVE_OWNER_KIND` as repository variables. Keep the token scoped to the test repository and set an expiration you can renew. Without the secret, the job reports the missing token and passes, so a fork or a fresh clone is not red.

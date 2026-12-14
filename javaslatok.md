@@ -37,13 +37,15 @@ A bulk szinkron panel a hátralévő darabszámot és becsült időt is mutatja.
 | Javaslat | Miért fontos | Munka |
 | --- | --- | --- |
 | Firefox és WebKit a Playwright konfigban, először egy szűk füstteszttel | ma csak Chromium fut | közepes |
-| `npm run test:live` ütemezett CI futtatása teszt-tokennel | a GitHub API változását korán jelzi | közepes |
+| ~~`npm run test:live` ütemezett CI futtatása teszt-tokennel~~ | a GitHub API változását korán jelzi | kész, `da14ba8` |
 | ~~Gyors `quick_check` induláskor, látható figyelmeztetéssel~~ | sérült katalógust azonnal jelez | kész, `cb3b4c8` |
 | ~~Migráció előtt automatikus mentés-emlékeztető~~ | frissítéskor nem vész el adat | kész, `330028a` |
 | `detectorVersion` növelése szabályváltozásnál (megjegyzés és teszt) | a régi szkennelés ne számítson késznek | kicsi |
 | `npm audit` a release workflow-ban | ismert sebezhetőség kiszűrése | kicsi |
 | Útvonal-teszt szóközzel és OneDrive mappával Windows-on | ritka, de bosszantó hiba | kicsi |
 | Egyszerű `/api/health` végpont (állapot, vault, verzió) | gyorsabb hibakeresés | kicsi |
+
+Az ütemezett élő próba a `.github/workflows/live-github.yml`: hétfőnként 05:30-kor (UTC) és kézzel indítható. A token a `REPO_MANAGER_LIVE_TOKEN` repository secretből, a repó és a tulajdonos típusa a `REPO_MANAGER_LIVE_REPOSITORY` és `REPO_MANAGER_LIVE_OWNER_KIND` repository variable-ból jön. Secret nélkül a job kiírja a hiányt, és zölden véget ér, így a fork is zöld marad. A `tests/live-workflow.test.ts` ellenőrzi a kulcsokat, és azt, hogy a workflow nem tartalmaz tokent.
 
 A gyors ellenőrzés a `src/server/db/health.ts`-ben van. A `checkCatalogue()` a katalógus fájl megnyitásakor lefuttatja a `PRAGMA quick_check`-et; a `summarizeCheck()` az első három üzenetet egy sorba gyűjti. Hiba esetén a katalógus oldal riasztást mutat, és a Recovery oldalra visz. Memória-adatbázisnál és új fájlnál nincs figyelmeztetés.
 
