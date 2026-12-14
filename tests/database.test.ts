@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
@@ -50,6 +50,29 @@ test("the database override and platform defaults resolve deterministically", ()
   expect(databasePath({}, "win32", home)).toBe(join(home, "AppData", "Local", "github-repo-manager", "catalogue.sqlite3"));
   expect(databasePath({ XDG_DATA_HOME: "relative" }, "linux", home))
     .toBe(join(home, ".local", "share", "github-repo-manager", "catalogue.sqlite3"));
+  const spaced = join(home, "OneDrive - Contoso", "My Data Set");
+  expect(databasePath({ REPO_MANAGER_DB_PATH: join(spaced, "catalogue file.sqlite3") }, "win32", home))
+    .toBe(join(spaced, "catalogue file.sqlite3"));
+  expect(databasePath({ LOCALAPPDATA: spaced }, "win32", home))
+    .toBe(join(spaced, "github-repo-manager", "catalogue.sqlite3"));
+  expect(databasePath({ XDG_DATA_HOME: spaced }, "linux", home))
+    .toBe(join(spaced, "github-repo-manager", "catalogue.sqlite3"));
+});
+
+test("a catalogue in a folder with a space and an OneDrive name opens and keeps data", () => {
+  const directory = mkdtempSync(join(tmpdir(), "repo-manager-spaced-"));
+  const spaced = join(directory, "OneDrive - Contoso", "My Catalogue");
+  mkdirSync(spaced, { recursive: true });
+  const path = join(spaced, "catalogue file.sqlite3");
+  try {
+    const first = openDatabase(path);
+    first.orm.insert(accounts).values({ id: "spaced-account", nodeId: "node-spaced", login: "spaced" }).run();
+    first.client.close();
+    const second = openDatabase(path);
+    try {
+      expect(second.orm.select({ login: accounts.login }).from(accounts).all()).toEqual([{ login: "spaced" }]);
+    } finally { second.client.close(); }
+  } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
 test("upgrades existing review and vault deferrals to structured failure codes", async () => {
