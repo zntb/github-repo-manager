@@ -14,13 +14,15 @@ Ez a fájl a következő munkák listája. A 2026-12-09-i vizsgálati jelentés 
 | --- | --- | --- |
 | ~~Relatív idő („2 órával ezelőtt”) az utolsó szinkronnál~~ | gyorsabb áttekintés | kész, `bc9124d` |
 | ~~Üres katalógusnál három lépéses kezdőútmutató (vault, token, import)~~ | könnyebb első indítás | kész, `8cc1c76` |
-| „Needs attention” soroknál a kiváltó ok rövid magyarázata | kevesebb bizonytalanság | kicsi |
+| ~~„Needs attention” soroknál a kiváltó ok rövid magyarázata~~ | kevesebb bizonytalanság | kész, `1abf9e6` |
 | `/` billentyű a keresőmezőre ugrik, `Esc` zárja a paneleket | gyorsabb billentyűs használat | kicsi |
 | Keresés a jegyzetek szövegében is | jobb megtalálás | közepes |
 | Sűrű táblázat nézet sok repónál | kevesebb görgetés | közepes |
 | Bulk szinkronnál hátralévő darabszám és becsült idő | kiszámíthatóbb várakozás | kicsi |
 
 A relatív idő a katalógus Sync oszlopában („Last attempt 2 hours ago”) és az Overview **Last sync attempt** / **Last complete sync** soraiban jelenik meg. Az új `src/lib/relative-time.ts` adja a címkét, a `src/app/relative-time.tsx` elem a pontos helyi időt a `title` attribútumban tartja. Az egységek: perc, óra, nap, hónap (30 nap), év (365 nap); 60 másodpercen belül „Just now”.
+
+A „Needs attention” sorok rövid okát a `syncFailureCauses` tábla adja (`src/lib/sync.ts`): minden hibakódhoz egy mondat, például „The stack scan did not finish.” vagy „GitHub rejected the credential.”. A katalógus Sync oszlopa a helyreállító link előtt mutatja. A `syncFailureCause()` `null` és `undefined` értékre `undefined`-et ad, és a teszt ellenőrzi, hogy minden kódhoz legfeljebb 60 karakteres magyarázat tartozik.
 
 ## Hibamentes futás és tesztelés
 
