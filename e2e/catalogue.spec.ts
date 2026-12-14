@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { githubState, seedRepository } from "./data";
+import { githubState, seedNote, seedRepository } from "./data";
 import { test } from "./setup";
 
 test("the loopback catalogue is usable from the keyboard", async ({ app, page }) => {
@@ -51,6 +51,20 @@ test("filters and sorts locally with GitHub unavailable and opens a labelled ove
   await expect(page.getByText("Latest default-branch commit date")).toBeVisible();
   await expect(page.getByText("Last local edit")).toBeVisible();
   await expect(page.getByText("Local only")).toBeVisible();
+});
+
+test("finds a repository by words that only appear in its notes", async ({ app, page }) => {
+  await page.goto(app.origin);
+  seedRepository(app.path, { id: "noted", name: "noted" });
+  seedRepository(app.path, { id: "plain", name: "plain" });
+  seedNote(app.path, { repositoryId: "noted", title: "Deploy", body: "Uses the banana pipeline." });
+  await page.reload();
+  await page.getByLabel("Search", { exact: true }).fill("banana");
+  await page.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByRole("rowheader")).toHaveText(["alpha/noted"]);
+  await page.getByLabel("Search", { exact: true }).fill("missing");
+  await page.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByText("No repositories match these filters.")).toBeVisible();
 });
 
 test("exports the filtered catalogue as a download without secrets", async ({ app, page }) => {

@@ -37,6 +37,19 @@ test("combines local search and filters and groups by the effective stack", () =
     .toEqual([["Go", ["go"]], ["Rust", ["rust"]]]);
 });
 
+test("matches words that only appear inside a local note", () => {
+  const rows = [
+    entry("noted", { noteText: "Deploy checklist\nUses the banana pipeline." }),
+    entry("plain"),
+  ];
+  const ids = (params: Parameters<typeof readFilters>[0]) => filterCatalogue(rows, readFilters(params)).map(row => row.id);
+  expect(ids({ search: "banana" })).toEqual(["noted"]);
+  expect(ids({ search: "DEPLOY CHECKLIST" })).toEqual(["noted"]);
+  expect(ids({ search: "banana", stack: "Go" })).toEqual(["noted"]);
+  expect(ids({ search: "banana", stack: "Rust" })).toEqual([]);
+  expect(ids({ search: "missing" })).toEqual([]);
+});
+
 test("pins favorites while keeping sort order and filters on personal tags independently of stack", () => {
   const rows = [
     entry("a", { name: "First", tags: ["Go"], personalTags: ["follow-up"] }),

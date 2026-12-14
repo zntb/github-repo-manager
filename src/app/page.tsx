@@ -138,7 +138,7 @@ export default async function CataloguePage({ searchParams }: {
           <form key={JSON.stringify(filters)} action="/" method="get" className="catalogue-filters" aria-label="Filter repositories">
             {filters.attention && <input type="hidden" name="view" value="attention" />}
             <FieldGroup className="filter-fields">
-            <Field className="search-field"><label htmlFor="catalogue-search">Search</label><Input id="catalogue-search" name="search" defaultValue={filters.search} placeholder="Repository, stack, or tag" maxLength={256} aria-keyshortcuts="/" /></Field>
+            <Field className="search-field"><label htmlFor="catalogue-search">Search</label><Input id="catalogue-search" name="search" defaultValue={filters.search} placeholder="Repository, stack, tag, or note" maxLength={256} aria-keyshortcuts="/" /></Field>
             <label>Account <NativeSelect name="account" defaultValue={filters.account}><option value="">All accounts</option>
               {[...accounts].sort((a, b) => a[1].localeCompare(b[1])).map(([id, login]) => <option key={id} value={id}>{login}</option>)}
             </NativeSelect></label>

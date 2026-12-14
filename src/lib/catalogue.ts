@@ -26,6 +26,8 @@ export interface CatalogueEntry extends RemoteRepository {
   access: keyof typeof catalogueAccessLabels;
   syncStatus: keyof typeof catalogueSyncLabels;
   lastCompleteSyncAt: string | null;
+  /** Local note titles and bodies, so a search can match the words inside a note. */
+  noteText?: string;
   latestSync?: SyncOutcome;
   accounts: Array<{ id: string; login: string }>;
 }
@@ -134,9 +136,8 @@ export function filterCatalogue(entries: CatalogueEntry[], filters: CatalogueFil
     (!filters.freshness || freshness(entry.lastCompleteSyncAt, now) === filters.freshness) &&
     (!filters.attention || (entry.access !== "local" &&
       (entry.access === "review" || entry.syncStatus === "partial" || entry.syncStatus === "failed" || entry.syncStatus === "deferred"))) &&
-    (!search || [entry.fullName, entry.description ?? "", entry.primary, ...entry.tags, ...entry.personalTags].some(
-      value => value.toLowerCase().includes(search),
-    ))
+    (!search || [entry.fullName, entry.description ?? "", entry.primary, ...entry.tags, ...entry.personalTags,
+      entry.noteText ?? ""].some(value => value.toLowerCase().includes(search)))
   )).sort((a, b) => {
     if (a.favorite !== b.favorite) return a.favorite ? -1 : 1;
     const field = fields[filters.sort];

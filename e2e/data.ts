@@ -22,6 +22,17 @@ export function seedRepository(path: string, {
   } finally { db.close(); }
 }
 
+export function seedNote(path: string, { repositoryId = "fixture", title = "Fixture note", body = "" }: {
+  repositoryId?: string; title?: string; body?: string;
+} = {}) {
+  const db = new Database(path, { fileMustExist: true });
+  try {
+    db.prepare(`INSERT INTO repository_note (id, repository_id, title, body, created_at, updated_at)
+      VALUES (?, ?, ?, ?, '2026-01-01T10:00:00Z', '2026-01-01T10:00:00Z')`)
+      .run(`note-${repositoryId}-${title}`, repositoryId, title, body);
+  } finally { db.close(); }
+}
+
 export async function fixturePost<T>(request: APIRequestContext, origin: string, path: string, data: unknown): Promise<T> {
   const response = await request.post(`${origin}${path}`, { headers: { origin }, data: data as object });
   if (!response.ok()) throw new Error(`${path} returned ${response.status()} for test fixture`);

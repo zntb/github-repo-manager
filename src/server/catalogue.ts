@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import type { CatalogueEntry } from "../lib/catalogue";
 import { effectiveStack } from "../lib/stack";
 import { database } from "./db";
-import { accounts, bulkResults, credentials, repositories, repositoryCredentials, repositoryOrganization } from "./db/schema";
+import { accounts, bulkResults, credentials, notes, repositories, repositoryCredentials, repositoryOrganization } from "./db/schema";
 import { stackRecords } from "./stack";
 import { repositorySyncRecords } from "./github/sync";
 
@@ -28,6 +28,14 @@ export function loadCatalogue(id?: string): CatalogueEntry[] {
     if (repositoryLinks) repositoryLinks.push(link);
     else byRepository.set(link.repo, [link]);
   }
+  const noteText = new Map<string, string[]>();
+  for (const note of db.select({ repositoryId: notes.repositoryId, title: notes.title, body: notes.body })
+    .from(notes).where(id === undefined ? undefined : eq(notes.repositoryId, id)).all()) {
+    const text = `${note.title}\n${note.body}`;
+    const collected = noteText.get(note.repositoryId);
+    if (collected) collected.push(text);
+    else noteText.set(note.repositoryId, [text]);
+  }
   return rows.map(({ repository: row, organization }) => {
     const linked = byRepository.get(row.id) ?? [];
     const sync = history.get(row.id);
@@ -49,6 +57,7 @@ export function loadCatalogue(id?: string): CatalogueEntry[] {
         failureCode: latest.failureCode, retryAt: latest.retryAt,
       },
       lastCompleteSyncAt: sync?.completedAt ?? null,
+      noteText: noteText.get(row.id)?.join("\n") ?? "",
       accounts: [...new Map(linked.map(link => [link.account, { id: link.account, login: link.login }])).values()],
     };
   });
