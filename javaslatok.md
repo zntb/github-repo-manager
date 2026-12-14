@@ -17,7 +17,7 @@ Ez a fájl a következő munkák listája. A 2026-12-09-i vizsgálati jelentés 
 | ~~„Needs attention” soroknál a kiváltó ok rövid magyarázata~~ | kevesebb bizonytalanság | kész, `1abf9e6` |
 | ~~`/` billentyű a keresőmezőre ugrik, `Esc` zárja a paneleket~~ | gyorsabb billentyűs használat | kész, `c087f5b` |
 | ~~Keresés a jegyzetek szövegében is~~ | jobb megtalálás | kész, `c1454a2` |
-| Sűrű táblázat nézet sok repónál | kevesebb görgetés | közepes |
+| ~~Sűrű táblázat nézet sok repónál~~ | kevesebb görgetés | kész, `ffb898e` |
 | Bulk szinkronnál hátralévő darabszám és becsült idő | kiszámíthatóbb várakozás | kicsi |
 
 A relatív idő a katalógus Sync oszlopában („Last attempt 2 hours ago”) és az Overview **Last sync attempt** / **Last complete sync** soraiban jelenik meg. Az új `src/lib/relative-time.ts` adja a címkét, a `src/app/relative-time.tsx` elem a pontos helyi időt a `title` attribútumban tartja. Az egységek: perc, óra, nap, hónap (30 nap), év (365 nap); 60 másodpercen belül „Just now”.
@@ -27,6 +27,8 @@ A „Needs attention” sorok rövid okát a `syncFailureCauses` tábla adja (`s
 A `/` billentyű a katalógus keresőmezőjére visz és kijelöli a szövegét. Az új `src/app/keyboard-shortcuts.tsx` a `layout.tsx`-ben fut, más mezőben gépelés közben nem lép működésbe, és a mező `aria-keyshortcuts="/"` jelzést kapott. Az `Esc` lezárja a nyitott szerkesztőt (a `DraftForm` új `onCancel` propja), a **Saved views** panelt és a megerősítő ablakot.
 
 A keresés a jegyzetek szövegére is illeszkedik. A `loadCatalogue()` egy lekérdezéssel összegyűjti a jegyzetcímeket és -szövegeket, és `noteText` mezőként adja a bejegyzéshez; a `filterCatalogue()` ezt is nézi. A szöveg a szerveren marad, az export mezői nem változtak.
+
+A **Compact rows** jelölőnégyzet kisebb cellamargót ad, és elrejti a másodlagos sorokat (stack tagek, sync ok, utolsó kísérlet). Az érték a `compact=true` paraméterben utazik, ezért a mentett nézet is megtartja; a stílus a `globals.css` `.compact` szabályaiban van.
 
 ## Hibamentes futás és tesztelés
 

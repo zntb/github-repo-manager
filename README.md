@@ -190,6 +190,8 @@ Select a repository's star to pin it ahead of unstarred results. Use **Favorites
 
 Search matches repository names, descriptions, stack tags, personal tags, and the titles and bodies of local notes. A note word finds its repository even when the name and tags do not contain it.
 
+Use **Compact rows** for a long catalogue. It cuts the cell padding and hides the secondary stack-tag, sync-cause, and last-attempt lines, so more repositories fit on one screen. The setting stays in the URL, so a saved view keeps it.
+
 Choose **Export CSV** on the catalogue to save the rows that match the current filters. The file holds repository names, owners, visibility, stacks, personal tags, sync state, and note counts. It never holds tokens or setup values. Use `/api/export?format=json` for the same fields as JSON.
 
 Apply the filters you want, open **Saved views**, and choose **Save current view** after entering a name. The saved link opens the same filters, sort, and grouping at the first page. Catalogue and bulk results each show up to 50 entries per page. **Retry visible incomplete syncs** uses the current catalogue page. **Retry incomplete syncs** in the bulk panel covers all incomplete linked repositories in the report.
