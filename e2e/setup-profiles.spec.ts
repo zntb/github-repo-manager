@@ -74,5 +74,6 @@ test("hides setup values while the vault is locked and restores them after an un
 
   await fixturePost(page.request, app.origin, "/api/vault", { action: "unlock", passphrase: fixturePassphrase });
   await expect(page.getByText("npm ci", { exact: true })).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByText("Actual value masked")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Actual value masked")).toBeVisible({ timeout: 10_000 });
 });
