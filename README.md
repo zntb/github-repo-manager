@@ -155,6 +155,11 @@ An unlock session that expires also hides the values. The open page checks the v
 
 Forms compare every field they show with the saved values. When they differ, the form shows **Unsaved changes**, and the app asks before you leave the page or open a link. This includes fields that appear after the form opens. A saved or reset form starts a new baseline.
 
+## Keyboard shortcuts
+
+- Press `/` on the catalogue to move to the **Search** field and select its text. The shortcut does nothing while you type in another field.
+- Press `Esc` to close an open editor, such as a note, a setup item, or an environment variable. `Esc` also closes a confirmation dialog and the **Saved views** panel.
+
 ## Dates and sync
 
 - **Created on GitHub** and **Modified on GitHub** use GitHub’s repository creation and update timestamps. The catalogue’s Modified sort uses the update timestamp.
