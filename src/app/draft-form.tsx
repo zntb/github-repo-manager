@@ -36,19 +36,36 @@ function trackDraft() {
   };
 }
 
-export function DraftForm({ initial, save, resetOnSave = false, onSaved, className, children }: {
+export function DraftForm({ initial, save, resetOnSave = false, onSaved, onCancel, className, children }: {
   initial: Record<string, string>;
   save: (fields: Record<string, FormDataEntryValue>) => Promise<boolean>;
   resetOnSave?: boolean;
   onSaved?: () => void;
+  onCancel?: () => void;
   className?: string;
   children: ReactNode;
 }) {
   const baseline = useRef(initial);
   const saving = useRef(false);
+  const cancel = useRef(onCancel);
+  const hasCancel = Boolean(onCancel);
   const [dirty, setDirty] = useState(false);
   const [pending, setPending] = useState(false);
   useEffect(() => dirty ? trackDraft() : undefined, [dirty]);
+
+  useEffect(() => { cancel.current = onCancel; });
+
+  useEffect(() => {
+    if (!hasCancel) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (document.querySelector('[role="alertdialog"], [role="dialog"]')) return;
+      event.preventDefault();
+      cancel.current?.();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [hasCancel]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

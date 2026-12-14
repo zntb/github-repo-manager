@@ -38,7 +38,8 @@ export function RepositoryNotes({ repositoryId, notes }: { repositoryId: string;
       </div>
       {editing && <DraftForm className="form-stack note-form" key={editing === "new" ? "new" : editing.id}
         initial={{ title: editing === "new" ? "" : editing.title, body: editing === "new" ? "" : editing.body }}
-        save={fields => mutate({ action: "saveNote", ...fields, noteId: editing === "new" ? undefined : editing.id })}>
+        save={fields => mutate({ action: "saveNote", ...fields, noteId: editing === "new" ? undefined : editing.id })}
+        onCancel={() => setEditing(undefined)}>
         <label htmlFor="note-title">Note title</label>
         <Input id="note-title" name="title" defaultValue={editing === "new" ? "" : editing.title} maxLength={160} required />
         <label htmlFor="note-body">Note body</label>

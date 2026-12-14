@@ -26,7 +26,7 @@ function formFields(event: FormEvent<HTMLFormElement>) {
 function ItemEditor({ item, write, finish }: { item?: SetupItem; write: Write; finish: () => void }) {
   return <DraftForm className="form-stack note-form"
     initial={{ kind: item?.kind ?? "install", label: item?.label ?? "", value: item?.value ?? "" }}
-    save={fields => write({ action: "saveItem", ...fields, itemId: item?.id })} onSaved={finish}>
+    save={fields => write({ action: "saveItem", ...fields, itemId: item?.id })} onSaved={finish} onCancel={finish}>
     <label>Setup item type <NativeSelect name="kind" defaultValue={item?.kind}>
       {Object.entries(setupKinds).map(([kind, label]) => <option value={kind} key={kind}>{label}</option>)}
     </NativeSelect></label>
@@ -40,7 +40,7 @@ function ItemEditor({ item, write, finish }: { item?: SetupItem; write: Write; f
 function VariableEditor({ variable, write, finish }: { variable?: EnvironmentVariable; write: Write; finish: () => void }) {
   return <DraftForm className="form-stack note-form"
     initial={{ name: variable?.name ?? "", example: variable?.example ?? "" }}
-    save={fields => write({ action: "saveVariable", ...fields, variableId: variable?.id })} onSaved={finish}>
+    save={fields => write({ action: "saveVariable", ...fields, variableId: variable?.id })} onSaved={finish} onCancel={finish}>
     <label>Variable name <Input name="name" required maxLength={128} defaultValue={variable?.name} /></label>
     <label>Example value <Input name="example" maxLength={8192} defaultValue={variable?.example} /></label>
     <p>Examples are visible placeholders.</p>

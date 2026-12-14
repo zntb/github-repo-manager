@@ -9,6 +9,9 @@ test("creates, edits, and deletes notes offline and confirms repository removal"
   await page.goto(`${app.origin}/repositories/fixture?section=notes`);
   await expect(page.getByText("No notes yet.")).toBeVisible();
   await page.getByRole("button", { name: "Add note" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByLabel("Note title")).toHaveCount(0);
+  await page.getByRole("button", { name: "Add note" }).click();
   await page.getByLabel("Note title").fill("Install checklist");
   await page.getByLabel("Note body").fill("Plain <markup>\nSecond line");
   await page.getByRole("button", { name: "Save note" }).click();

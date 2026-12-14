@@ -26,6 +26,18 @@ test("filters and sorts locally with GitHub unavailable and opens a labelled ove
   seedRepository(app.path, { id: "recent", name: "recent" });
   seedRepository(app.path, { id: "older", name: "older", modified: "2025-11-01T10:00:00Z" });
   await page.reload();
+  const search = page.getByLabel("Search", { exact: true });
+  await expect(async () => {
+    await page.keyboard.press("/");
+    await expect(search).toBeFocused({ timeout: 1000 });
+  }).toPass();
+  await page.keyboard.type("alpha");
+  await expect(search).toHaveValue("alpha");
+  await search.fill("");
+  await page.getByText("Saved views", { exact: true }).click();
+  await expect(page.getByLabel("View name")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("details[open]")).toHaveCount(0);
   await page.getByLabel("Visibility").selectOption("private");
   await page.getByLabel("Sort by").selectOption("modified");
   await page.getByLabel("Direction").selectOption("desc");

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { GitBranch } from 'lucide-react';
+import { KeyboardShortcuts } from './keyboard-shortcuts';
 import { LeaveGuard } from './leave-guard';
 import { Navigation } from './navigation';
 import './globals.css';
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <main className='frame workspace' id='main-content' tabIndex={-1}>
           {children}
         </main>
+        <KeyboardShortcuts />
         <LeaveGuard />
       </body>
     </html>
