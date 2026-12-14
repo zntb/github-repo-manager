@@ -45,6 +45,8 @@ A bulk szinkron panel a hátralévő darabszámot és becsült időt is mutatja.
 | ~~Útvonal-teszt szóközzel és OneDrive mappával Windows-on~~ | ritka, de bosszantó hiba | kész, `c653562` |
 | ~~Egyszerű `/api/health` végpont (állapot, vault, verzió)~~ | gyorsabb hibakeresés | kész, `0080822` |
 
+A Playwright konfig három projektet indít. A `chromium` a teljes készletet futtatja. A `firefox` és a `webkit` csak az `e2e/smoke.spec.ts`-t: katalógus, egy repó oldal, a vault oldal és a health végpont. Helyben mind a 35 teszt zöld (33 Chromiumon, 1–1 Firefoxon és WebKiten). A CI mindhárom böngészőt telepíti. Böngésző nélkül a projekt nem indul: `npx playwright install chromium firefox webkit`.
+
 A `/api/health` végpont a `src/app/api/health/route.ts`-ben van. `GET` kérésre JSON-t ad: `status` (`ok` vagy `degraded`), `version`, `uptimeSeconds`, `database.status` (hiba esetén `detail`) és `vault.initialized`/`vault.unlocked`. `ok` esetén 200, `degraded` esetén 503 a válasz, és nincs cache-elés. Útvonalat, tokent és setup értéket nem ad vissza. Az `e2e/health.spec.ts` a friss, a feloldott és a lezárt állapotot ellenőrzi.
 
 Az útvonal-teszt két szinten fut. A `tests/database.test.ts` a `OneDrive - Contoso/My Catalogue/catalogue file.sqlite3` útvonalon nyitja a katalógust, ír egy sort, bezárja, majd újra megnyitja. Az `e2e/paths.spec.ts` ezen az útvonalon indítja az alkalmazást: jegyzetet ír, mentést készít (a `<fájl>.backups` a szóközös mappában jön létre), újraindítás után pedig ugyanaz az adat látszik. A `databasePath()` tesztje a szóközös `LOCALAPPDATA` és `XDG_DATA_HOME` esetet is lefedi. Közben egy e2e flake-et is javítottam: a `setup-profiles` teszt a feloldás után újratölt (`0ccf8f4`).

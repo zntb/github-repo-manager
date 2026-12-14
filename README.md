@@ -213,7 +213,7 @@ The response is `200` while `status` is `ok`, and `503` when the catalogue could
 
 ## Verification
 
-The [Release checks workflow](.github/workflows/release-checks.yml) runs a clean install and the same app checks on Windows and Ubuntu. Each job identifies its operating system and reports failures at the step that found them. The jobs also run `npm audit --audit-level=high`, so a high or critical advisory in the dependency tree fails the build. Run the same command after a dependency change. To run the checks locally, install Chromium. On Linux, add `--with-deps` to install browser system dependencies too. [Playwright CI setup](https://playwright.dev/docs/ci)
+The [Release checks workflow](.github/workflows/release-checks.yml) runs a clean install and the same app checks on Windows and Ubuntu. Each job identifies its operating system and reports failures at the step that found them. The jobs also run `npm audit --audit-level=high`, so a high or critical advisory in the dependency tree fails the build. Run the same command after a dependency change. Chromium runs the whole browser suite. Firefox and WebKit run only `e2e/smoke.spec.ts`, a narrow check of the catalogue, a repository page, the vault page, and the health endpoint. Each job installs all three browsers. To run the checks locally, install them with `npx playwright install chromium firefox webkit`. On Linux, add `--with-deps` to install browser system dependencies too. [Playwright CI setup](https://playwright.dev/docs/ci)
 
 ```text
 npm ci
