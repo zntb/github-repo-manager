@@ -36,7 +36,7 @@ A bulk szinkron panel a hátralévő darabszámot és becsült időt is mutatja.
 
 | Javaslat | Miért fontos | Munka |
 | --- | --- | --- |
-| Firefox és WebKit a Playwright konfigban, először egy szűk füstteszttel | ma csak Chromium fut | közepes |
+| ~~Firefox és WebKit a Playwright konfigban, először egy szűk füstteszttel~~ | ma csak Chromium fut | kész, `3e5c516` |
 | ~~`npm run test:live` ütemezett CI futtatása teszt-tokennel~~ | a GitHub API változását korán jelzi | kész, `da14ba8` |
 | ~~Gyors `quick_check` induláskor, látható figyelmeztetéssel~~ | sérült katalógust azonnal jelez | kész, `cb3b4c8` |
 | ~~Migráció előtt automatikus mentés-emlékeztető~~ | frissítéskor nem vész el adat | kész, `330028a` |
