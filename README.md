@@ -152,6 +152,7 @@ Forms compare every field they show with the saved values. When they differ, the
 - **Created on GitHub** and **Modified on GitHub** use GitHub’s repository creation and update timestamps. The catalogue’s Modified sort uses the update timestamp.
 - **Last pushed on GitHub** is GitHub’s latest repository push timestamp. **Latest default-branch commit date** is the committer timestamp on the latest verified commit for the default branch.
 - **Last local edit** tracks updates to notes, setup, and stack overrides. **Last sync attempt** and **Last complete sync** record the corresponding local refresh events. The app stores timestamps in UTC and displays local time.
+- **Last sync attempt** shows a short relative label, such as **2 hours ago**, in the catalogue and in Overview. The tooltip of the time element gives the exact local time.
 
 Sync a repository from Overview or use **Sync all linked repositories** in the catalogue. A preferred or most recently successful credential is tried first. GitHub access indicators describe the most recent observed result. GitHub may return an unavailable response when a credential loses private access.
 
