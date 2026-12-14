@@ -200,6 +200,17 @@ Choose **Export CSV** on the catalogue to save the rows that match the current f
 
 Apply the filters you want, open **Saved views**, and choose **Save current view** after entering a name. The saved link opens the same filters, sort, and grouping at the first page. Catalogue and bulk results each show up to 50 entries per page. **Retry visible incomplete syncs** uses the current catalogue page. **Retry incomplete syncs** in the bulk panel covers all incomplete linked repositories in the report.
 
+## Health check
+
+`GET /api/health` returns the local state as JSON:
+
+```json
+{ "status": "ok", "version": "0.1.0", "uptimeSeconds": 12, "database": { "status": "ok" },
+  "vault": { "initialized": true, "unlocked": false } }
+```
+
+The response is `200` while `status` is `ok`, and `503` when the catalogue could not be opened or failed the startup check. `database.detail` then names the reason. The body holds no file path, token, or setup value, and the response is not cached. Like the other routes, it answers only on the app's loopback address. `e2e/health.spec.ts` covers the fresh, unlocked, and locked states.
+
 ## Verification
 
 The [Release checks workflow](.github/workflows/release-checks.yml) runs a clean install and the same app checks on Windows and Ubuntu. Each job identifies its operating system and reports failures at the step that found them. The jobs also run `npm audit --audit-level=high`, so a high or critical advisory in the dependency tree fails the build. Run the same command after a dependency change. To run the checks locally, install Chromium. On Linux, add `--with-deps` to install browser system dependencies too. [Playwright CI setup](https://playwright.dev/docs/ci)
