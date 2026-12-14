@@ -112,7 +112,7 @@ npm start
 REPO_MANAGER_DB_PATH="$HOME/data/repo-manager/catalogue.sqlite3" npm start
 ```
 
-Startup applies the checked-in migrations and uses foreign keys, WAL, and a busy timeout. Keep catalogue files, sidecars, and backups in a private local directory.
+Startup applies the checked-in migrations and uses foreign keys, WAL, and a busy timeout. It also runs `PRAGMA quick_check`, a fast form of the SQLite integrity check. If the check reports a problem, the catalogue shows a warning with the first messages and a link to Recovery. Keep catalogue files, sidecars, and backups in a private local directory.
 
 ## Vault recovery
 
