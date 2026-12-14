@@ -65,6 +65,8 @@ The app validates the loopback Host and requires the same origin for state-chang
 3. In **Connections**, enter a label, owner type, resource owner, and token. Use the same resource owner you selected in GitHub.
 4. In **Import**, select the credential, discover repositories or look up a GitHub repository URL, and import the checked rows. Observed access depends on the token, selected repositories, and organization policy.
 
+When the catalogue is empty, the catalogue shows these first three steps as a short guide. Each step links to Vault, Connections, or Import.
+
 The app uses GitHub REST API GET requests. Replace an expired or rejected token in Connections. Replacement requires the original GitHub account and resets observed access. Disconnect removes the local encrypted token and access links. Repositories with no remaining links stay in the catalogue as local-only.
 
 ## Fine-grained GitHub token

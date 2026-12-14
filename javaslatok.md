@@ -13,7 +13,7 @@ Ez a fájl a következő munkák listája. A 2026-12-09-i vizsgálati jelentés 
 | Javaslat | Haszon | Munka |
 | --- | --- | --- |
 | ~~Relatív idő („2 órával ezelőtt”) az utolsó szinkronnál~~ | gyorsabb áttekintés | kész, `bc9124d` |
-| Üres katalógusnál három lépéses kezdőútmutató (vault, token, import) | könnyebb első indítás | kicsi |
+| ~~Üres katalógusnál három lépéses kezdőútmutató (vault, token, import)~~ | könnyebb első indítás | kész, `8cc1c76` |
 | „Needs attention” soroknál a kiváltó ok rövid magyarázata | kevesebb bizonytalanság | kicsi |
 | `/` billentyű a keresőmezőre ugrik, `Esc` zárja a paneleket | gyorsabb billentyűs használat | kicsi |
 | Keresés a jegyzetek szövegében is | jobb megtalálás | közepes |
