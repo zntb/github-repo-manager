@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { draftBaseline, draftChanged } from "./draft-state";
+import { leavingAllowed, requestLeave } from "./leave-guard";
 import { PostForm } from "./post-form";
 
 let dirtyForms = 0;
 
 function confirmLeave(event: BeforeUnloadEvent) {
+  if (leavingAllowed()) return;
   event.preventDefault();
   event.returnValue = "";
 }
@@ -18,7 +20,8 @@ function confirmLink(event: MouseEvent) {
   const target = new URL(link.href);
   const current = window.location;
   if (target.origin !== current.origin || (target.pathname === current.pathname && target.search === current.search)) return;
-  if (!window.confirm("You have unsaved changes. Leave this page?")) event.preventDefault();
+  event.preventDefault();
+  requestLeave(target.href);
 }
 
 function trackDraft() {

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ConfirmDialog } from "../confirm-dialog";
 import { PostForm } from "../post-form";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
@@ -23,6 +24,7 @@ export default function ConnectionsPage() {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
   const [replacing, setReplacing] = useState<string>();
+  const [disconnecting, setDisconnecting] = useState<Connection>();
 
   useEffect(() => {
     localApi<Connection[]>("/api/credentials").then(setConnections)
@@ -73,11 +75,8 @@ export default function ConnectionsPage() {
                 <span>{connection.validation === "empty" ? "No repositories returned during validation" : "Discovery access observed"}</span>
                 <Button type="button" variant="outline" disabled={pending}
                   onClick={() => setReplacing(connection.id)}>Replace token</Button>
-                <Button type="button" variant="outline" disabled={pending} onClick={() => {
-                  if (window.confirm(`Disconnect ${connection.label} locally? Existing catalogue entries are kept.`)) {
-                    void manage({ action: "disconnect", credentialId: connection.id });
-                  }
-                }}>Disconnect locally</Button>
+                <Button type="button" variant="outline" disabled={pending}
+                  onClick={() => setDisconnecting(connection)}>Disconnect locally</Button>
                 {replacing === connection.id && <PostForm className="inline-actions" autoComplete="off" onSubmit={(event) => {
                   event.preventDefault();
                   const form = event.currentTarget;
@@ -113,6 +112,13 @@ export default function ConnectionsPage() {
           <Button type="submit" disabled={pending}>{pending ? "Checking credential…" : "Connect credential"}</Button>
         </PostForm>
       </section>
+      <ConfirmDialog open={Boolean(disconnecting)} destructive confirmLabel="Disconnect locally"
+        onOpenChange={(open) => { if (!open) setDisconnecting(undefined); }}
+        title={`Disconnect ${disconnecting?.label ?? "this credential"}?`}
+        description="The local token is removed. Existing catalogue entries are kept."
+        onConfirm={() => {
+          if (disconnecting) void manage({ action: "disconnect", credentialId: disconnecting.id });
+        }} />
     </>
   );
 }

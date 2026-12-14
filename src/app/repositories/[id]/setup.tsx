@@ -12,6 +12,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { setupKinds, type EnvironmentVariable, type SetupItem, type SetupProfile } from "@/lib/setup";
 import { LocalApiError, localApi, vaultChannelName } from "../../client-http";
+import { ConfirmDialog } from "../../confirm-dialog";
 
 type Fields = Record<string, unknown>;
 type Write = (fields: Fields) => Promise<boolean>;
@@ -76,6 +77,7 @@ function ProfileCard({ profile, write, readActual, reveal, clearReveal, notify }
   const [editingItem, setEditingItem] = useState<SetupItem | "new">();
   const [editingVariable, setEditingVariable] = useState<EnvironmentVariable | "new">();
   const [secretFor, setSecretFor] = useState<string>();
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const save = (fields: Fields) => write({ ...fields, profileId: profile.id });
 
   return <section className="panel" aria-label={profile.label}>
@@ -85,14 +87,13 @@ function ProfileCard({ profile, write, readActual, reveal, clearReveal, notify }
         save={fields => save({ action: "saveProfile", ...fields })}>
         <label>Profile name <Input name="label" defaultValue={profile.label} required maxLength={100} /></label>
         <Button type="submit" variant="outline">Rename profile</Button>
-        <Button variant="outline" type="button" onClick={() => {
-          if (window.confirm(`Delete the ${profile.label} setup profile and its saved values?`)) {
-            clearReveal();
-            void save({ action: "deleteProfile" });
-          }
-        }}>Delete profile</Button>
+        <Button variant="outline" type="button" onClick={() => setConfirmingDelete(true)}>Delete profile</Button>
       </DraftForm>
     </div>
+    <ConfirmDialog open={confirmingDelete} onOpenChange={setConfirmingDelete} destructive confirmLabel="Delete profile"
+      title={`Delete the ${profile.label} profile?`}
+      description="Its commands, runtime versions, and saved environment values are deleted."
+      onConfirm={() => { clearReveal(); void save({ action: "deleteProfile" }); }} />
     <h3>Commands and runtimes</h3>
     <Button type="button" variant="outline" disabled={Boolean(editingItem)} onClick={() => setEditingItem("new")}>Add setup item</Button>
     {editingItem && <ItemEditor key={editingItem === "new" ? "new" : editingItem.id}

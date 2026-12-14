@@ -66,12 +66,12 @@ test("keeps failed note drafts editable and hides setup values on vault expiry",
   await expect(alert).toContainText("Catalogue temporarily unavailable.");
   await expect(page.getByLabel("Note title")).toHaveValue("Unsaved annotation");
   await expect(page.getByLabel("Note body")).toHaveValue("Body before retry");
-  const prompt = page.waitForEvent("dialog");
-  const leaving = page.getByRole("link", { name: "Overview", exact: true }).click();
-  const confirmation = await prompt;
-  expect(confirmation.message()).toContain("unsaved changes");
-  await confirmation.dismiss();
-  await leaving;
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  const leave = page.getByRole("alertdialog", { name: "Leave this page?" });
+  await expect(leave).toContainText("You have unsaved changes. They will be lost.");
+  await leave.getByRole("button", { name: "Stay on this page" }).click();
+  await expect(leave).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Notes" })).toBeVisible();
   await page.getByLabel("Note body").fill("Body after retry");
   await page.getByRole("button", { name: "Save note" }).click();
   await expect(page.getByText("Body after retry", { exact: true })).toBeVisible();

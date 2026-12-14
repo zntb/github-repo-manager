@@ -7,6 +7,8 @@
   --foreground: #221c35;
   --card: #fff;
   --card-foreground: var(--foreground);
+  --popover: #fff;
+  --popover-foreground: var(--foreground);
   --primary: #5936ba;
   --primary-foreground: #fff;
   --secondary: #ece7fa;
@@ -32,6 +34,8 @@
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);

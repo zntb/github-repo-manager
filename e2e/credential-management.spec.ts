@@ -26,15 +26,17 @@ test("replaces a token, selects the preferred credential, and keeps notes after 
   await page.getByRole("button", { name: "Save preference" }).click();
   await expect(page.getByText("Preferred credential saved.")).toBeVisible();
   await page.getByRole("link", { name: "Connections" }).click();
-  page.once("dialog", dialog => dialog.accept());
   await personalRow.getByRole("button", { name: "Disconnect locally" }).click();
+  await page.getByRole("alertdialog", { name: "Disconnect Personal?" })
+    .getByRole("button", { name: "Disconnect locally" }).click();
   await expect(personalRow).toHaveCount(0);
   await page.goto(app.origin + repositoryHref);
   await expect(page.getByRole("region", { name: "Repository credentials" }).getByText("Preferred", { exact: true })).toBeVisible();
 
   await page.getByRole("link", { name: "Connections" }).click();
-  page.once("dialog", dialog => dialog.accept());
   await page.getByRole("listitem").filter({ hasText: "Work" }).getByRole("button", { name: "Disconnect locally" }).click();
+  await page.getByRole("alertdialog", { name: "Disconnect Work?" })
+    .getByRole("button", { name: "Disconnect locally" }).click();
   await expect(page.getByText("No credentials saved.")).toBeVisible();
   await page.goto(app.origin + repositoryHref);
   await expect(page.getByText("Local only", { exact: true })).toBeVisible();
