@@ -8,6 +8,16 @@ function ago(count: number, unit: string) {
   return `${count} ${unit}${count === 1 ? "" : "s"} ago`;
 }
 
+/** Short duration label for an estimate, such as "45 seconds" or "2 minutes". */
+export function durationLabel(seconds: number) {
+  const total = Math.max(1, Math.round(seconds));
+  if (total < 60) return `${total} second${total === 1 ? "" : "s"}`;
+  const minutes = Math.round(total / 60);
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"}`;
+  const hours = Math.round(minutes / 60);
+  return `${hours} hour${hours === 1 ? "" : "s"}`;
+}
+
 /** Short relative label for a stored UTC timestamp, or null when the value is missing or unreadable. */
 export function relativeTimeLabel(value: string | null | undefined, now = Date.now()): string | null {
   if (!value) return null;

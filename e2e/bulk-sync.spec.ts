@@ -246,6 +246,7 @@ test("pauses on vault expiry and cancels pending work at the next repository bou
   const panel = page.getByRole("region", { name: "Bulk sync" });
   await panel.getByRole("button", { name: "Sync all linked repositories" }).click();
   await expect(panel.getByRole("status")).toContainText("Processing alpha/core.");
+  await expect(panel.getByText(/^\d+ remaining/)).toBeVisible();
   await app.advance(10 * 60_000 + 1000);
   await expect(panel.getByRole("status")).toContainText("Bulk sync paused.");
   await expect(panel.getByRole("link", { name: "Unlock vault" })).toBeVisible();

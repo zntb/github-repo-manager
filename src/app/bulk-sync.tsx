@@ -5,12 +5,19 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { syncLabels, type BulkState } from "@/lib/sync";
+import { syncLabels, type BulkState, type BulkRun } from "@/lib/sync";
+import { durationLabel } from "@/lib/relative-time";
 import { LocalApiError, localApi } from "./client-http";
 import { PostForm } from "./post-form";
 import { SyncRecovery } from "./sync-recovery";
 import { Pagination } from "./pagination";
 import { catalogueHref } from "@/lib/catalogue";
+
+function stageProgress(run: BulkRun) {
+  return run.phase === "discovery"
+    ? { total: run.discovery.total, processed: run.discovery.processed }
+    : { total: run.total, processed: run.processed };
+}
 
 const pauseMessages = {
   "vault-locked": "Unlock the vault, then resume the pending work.",
@@ -39,9 +46,30 @@ export function BulkSync({ hasConnections, hasLinked, initial, visibleRetries, q
   const visible = run?.mode === "visible" || error?.visible;
   const shouldWatch = hasConnections || active || summary.length > 0;
   const lastRefresh = useRef(initial.run);
+  const sample = useRef<{ id: string; at: number; processed: number } | null>(null);
+  const [estimate, setEstimate] = useState<{ count: number; seconds: number | null }>({ count: 0, seconds: null });
   const panel = useRef<HTMLElement>(null);
   const visibleFeedback = useRef<HTMLDivElement>(null);
   const endpoint = reportPage > 1 ? `/api/sync?report=${reportPage}` : "/api/sync";
+
+  /** Remaining count and estimate from the pace since the panel first saw this run. */
+  function measure(state: BulkState) {
+    const current = state.run;
+    if (!current || (current.status !== "running" && current.status !== "paused")) {
+      sample.current = null;
+      return { count: 0, seconds: null };
+    }
+    const stage = stageProgress(current);
+    const now = Date.now();
+    const count = Math.max(0, stage.total - stage.processed);
+    if (!sample.current || sample.current.id !== current.id) {
+      sample.current = { id: current.id, at: now, processed: stage.processed };
+    }
+    const { at, processed } = sample.current;
+    const done = stage.processed - processed;
+    const seconds = done > 0 && count > 0 ? ((now - at) / done) * count / 1000 : null;
+    return { count, seconds };
+  }
 
   useEffect(() => {
     if (!shouldWatch || pending) return;
@@ -50,7 +78,10 @@ export function BulkSync({ hasConnections, hasLinked, initial, visibleRetries, q
     async function poll() {
       try {
         const updated = await localApi<BulkState>(endpoint);
-        if (!stopped) setBulk(updated);
+        if (!stopped) {
+          setBulk(updated);
+          setEstimate(measure(updated));
+        }
       } catch {
         // Retry the status request when the local server is reachable again.
       } finally {
@@ -76,6 +107,7 @@ export function BulkSync({ hasConnections, hasLinked, initial, visibleRetries, q
         action, ids, visible: scoped || undefined, runId: action === "cancel" || action === "resume" ? run?.id : undefined,
       });
       setBulk(updated);
+      setEstimate(measure(updated));
     } catch (error) {
       setError({ message: error instanceof Error ? error.message : "The bulk sync failed.",
         locked: error instanceof LocalApiError && error.status === 423, visible: scoped });
@@ -144,6 +176,8 @@ export function BulkSync({ hasConnections, hasLinked, initial, visibleRetries, q
           {running && run.cancelRequested && " Cancelling after the current item."}
         </>}
       </p>
+      {run && estimate.count > 0 && (running || run.status === "paused") &&
+        <p>{estimate.count} remaining{estimate.seconds === null ? "" : `, about ${durationLabel(estimate.seconds)} left`}.</p>}
       {active && run && <div className="my-3 flex flex-col gap-2">
         {run.pauseReason && <p>{pauseMessages[run.pauseReason]}</p>}
         <div className="inline-actions">
