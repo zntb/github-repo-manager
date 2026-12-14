@@ -1,0 +1,39 @@
+name: Live GitHub check
+
+on:
+  schedule:
+    - cron: "30 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    name: Live GitHub check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      REPO_MANAGER_LIVE_TOKEN: ${{ secrets.REPO_MANAGER_LIVE_TOKEN }}
+      REPO_MANAGER_LIVE_REPOSITORY: ${{ vars.REPO_MANAGER_LIVE_REPOSITORY }}
+      REPO_MANAGER_LIVE_OWNER_KIND: ${{ vars.REPO_MANAGER_LIVE_OWNER_KIND }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.22.1
+          package-manager-cache: false
+      - name: Clean dependency install
+        run: npm ci
+      - name: Production build
+        run: npm run build
+      - name: Report a missing test token
+        if: env.REPO_MANAGER_LIVE_TOKEN == ''
+        run: echo "No live test token is configured. Add the REPO_MANAGER_LIVE_TOKEN secret to turn this check on."
+      - name: Live GitHub check
+        if: env.REPO_MANAGER_LIVE_TOKEN != ''
+        run: npm run test:live
