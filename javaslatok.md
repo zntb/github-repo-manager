@@ -39,11 +39,13 @@ A bulk szinkron panel a hátralévő darabszámot és becsült időt is mutatja.
 | Firefox és WebKit a Playwright konfigban, először egy szűk füstteszttel | ma csak Chromium fut | közepes |
 | `npm run test:live` ütemezett CI futtatása teszt-tokennel | a GitHub API változását korán jelzi | közepes |
 | Gyors `quick_check` induláskor, látható figyelmeztetéssel | sérült katalógust azonnal jelez | kicsi |
-| Migráció előtt automatikus mentés-emlékeztető | frissítéskor nem vész el adat | közepes |
+| ~~Migráció előtt automatikus mentés-emlékeztető~~ | frissítéskor nem vész el adat | kész, `330028a` |
 | `detectorVersion` növelése szabályváltozásnál (megjegyzés és teszt) | a régi szkennelés ne számítson késznek | kicsi |
 | `npm audit` a release workflow-ban | ismert sebezhetőség kiszűrése | kicsi |
 | Útvonal-teszt szóközzel és OneDrive mappával Windows-on | ritka, de bosszantó hiba | kicsi |
 | Egyszerű `/api/health` végpont (állapot, vault, verzió) | gyorsabb hibakeresés | kicsi |
+
+A frissítés előtti mentés a `src/server/db/update.ts`-ben van. Ha várakozó migráció van, és a katalógusban van adat, a `prepareUpdate()` WAL-checkpointot készít, majd a futtatható `better-sqlite3`-kal ellenőrzött másolatot ír a `<katalógus>.backups` mappába. Sikeres másolat után a `managed_backup` tábla is rögzíti, így a Recovery listázza. A katalógus oldal egy riasztásban mutatja az eredményt, hiba esetén az okot. Üres katalógusnál nincs másolat.
 
 ## Szándékosan kizárva
 
