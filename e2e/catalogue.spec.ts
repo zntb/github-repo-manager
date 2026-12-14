@@ -38,6 +38,14 @@ test("filters and sorts locally with GitHub unavailable and opens a labelled ove
   await expect(page.getByLabel("View name")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator("details[open]")).toHaveCount(0);
+  const padding = async () => page.getByRole("row").nth(1).locator("td").first()
+    .evaluate(element => Number.parseFloat(getComputedStyle(element).paddingTop));
+  const roomy = await padding();
+  await page.getByLabel("Compact rows").check();
+  await page.getByRole("button", { name: "Apply" }).click();
+  await expect(page).toHaveURL(/[?&]compact=true/);
+  await expect(page.getByLabel("Compact rows")).toBeChecked();
+  expect(await padding()).toBeLessThan(roomy);
   await page.getByLabel("Visibility").selectOption("private");
   await page.getByLabel("Sort by").selectOption("modified");
   await page.getByLabel("Direction").selectOption("desc");

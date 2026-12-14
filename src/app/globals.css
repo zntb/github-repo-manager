@@ -121,6 +121,8 @@ label { font-size: .9rem; font-weight: 550; }
 .catalogue-table thead th { font-size: .8rem; }
 .catalogue-table [scope="row"] a { font-weight: 650; }
 .table-tags { display: block; color: var(--muted-foreground); font-size: .8rem; margin-top: .2rem; }
+.compact .catalogue-table th, .compact .catalogue-table td { padding: .3rem .5rem; }
+.compact .catalogue-table .table-tags { display: none; }
 .mobile-field { display: none; }
 .detail-nav { display: flex; flex-wrap: wrap; gap: .3rem; padding-bottom: .55rem; margin-bottom: 1rem; border-bottom: 1px solid var(--border); }
 .detail-nav a { padding: .6rem .8rem; border-radius: .55rem; color: var(--muted-foreground); font-weight: 550; font-size: .9rem; }

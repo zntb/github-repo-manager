@@ -173,6 +173,7 @@ export default async function CataloguePage({ searchParams }: {
             <div className="filter-actions"><div className="inline-actions">
               <label className="inline-label"><input name="group" type="checkbox" value="true" defaultChecked={filters.group} /> Group by primary stack</label>
               <label className="inline-label"><input name="favorites" type="checkbox" value="true" defaultChecked={filters.favorites} /> Favorites only</label>
+              <label className="inline-label"><input name="compact" type="checkbox" value="true" defaultChecked={filters.compact} /> Compact rows</label>
             </div>
               <div className="inline-actions"><Link href={viewHref} data-slot="button" className={buttonVariants({ variant: "ghost" })}>Clear</Link><Button type="submit"><Search data-icon="inline-start" />Apply</Button></div>
             </div>
@@ -186,9 +187,10 @@ export default async function CataloguePage({ searchParams }: {
             ? "No repositories needing attention match these filters."
             : "No repositories match these filters."}</EmptyDescription></Empty> : filters.group ? (
             [...groupCatalogue(visibleEntries)].map(([stack, rows]) => (
-              <section className="table-wrap" aria-label={stack} key={stack}><h2>{stack}</h2><RepositoryList entries={rows} /></section>
+              <section className={filters.compact ? "table-wrap compact" : "table-wrap"} aria-label={stack} key={stack}>
+                <h2>{stack}</h2><RepositoryList entries={rows} /></section>
             ))
-          ) : <div className="table-wrap"><RepositoryList entries={visibleEntries} /></div>)}
+          ) : <div className={filters.compact ? "table-wrap compact" : "table-wrap"}><RepositoryList entries={visibleEntries} /></div>)}
         <Pagination window={page} label="Catalogue pages" href={next => catalogueHref(query, next, bulk.report.page)} />
       </BulkSync>
     </>

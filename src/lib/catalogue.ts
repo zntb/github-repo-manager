@@ -55,6 +55,7 @@ export interface CatalogueFilters {
   sort: SortField;
   direction: "asc" | "desc";
   group: boolean;
+  compact: boolean;
 }
 
 export function readFilters(input: Record<string, string | string[] | undefined>): CatalogueFilters {
@@ -79,6 +80,7 @@ export function readFilters(input: Record<string, string | string[] | undefined>
     sort: Object.hasOwn(sortFields, sort) ? sort as SortField : "name",
     direction: value("direction") === "desc" ? "desc" : "asc",
     group: value("group") === "true",
+    compact: value("compact") === "true",
   };
 }
 
@@ -103,6 +105,7 @@ export function catalogueQuery(filters: CatalogueFilters) {
   if (filters.sort !== "name") params.set("sort", filters.sort);
   if (filters.direction === "desc") params.set("direction", "desc");
   if (filters.group) params.set("group", "true");
+  if (filters.compact) params.set("compact", "true");
   return params.toString();
 }
 

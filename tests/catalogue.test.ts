@@ -66,13 +66,14 @@ test("pins favorites while keeping sort order and filters on personal tags indep
 
 test("saved filters round-trip through a bookmark and page bounds are stable", () => {
   const filters = readFilters({ search: "a & b", tag: "Client Work", favorites: "true", view: "attention",
-    group: "true", direction: "desc", sort: "modified", page: "4", report: "5" });
+    group: "true", compact: "true", direction: "desc", sort: "modified", page: "4", report: "5" });
   const query = catalogueQuery(filters);
   const href = catalogueHref(query, 2, 3);
   const params = new URL(href, "http://127.0.0.1").searchParams;
   expect(readFilters(Object.fromEntries(params))).toEqual(filters);
   expect(params.get("page")).toBe("2");
   expect(params.get("report")).toBe("3");
+  expect(params.get("compact")).toBe("true");
   expect(query).not.toContain("page=");
   expect(query).not.toContain("report=");
   expect(pageWindow(readPage("999"), 101)).toEqual({ page: 3, pages: 3, offset: 100, size: 50 });
