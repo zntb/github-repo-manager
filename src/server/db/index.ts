@@ -7,6 +7,7 @@ import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { databasePath } from "./path";
 import * as schema from "./schema";
 import { DatabaseStartupError, databaseStartupError } from "./startup-error";
+import { markUpdateRecorded, prepareUpdate, updateNotice } from "./update";
 
 export { databasePath } from "./path";
 
@@ -25,12 +26,27 @@ export function openDatabase(path: string, migrationsFolder = resolve("drizzle")
     client.pragma("journal_mode = WAL");
     client.exec("BEGIN IMMEDIATE; ROLLBACK;");
     const orm = drizzle(client, { schema });
+    if (path !== ":memory:") prepareUpdate(client, path, migrationsFolder);
     migrating = true;
     migrate(orm, { migrationsFolder });
+    recordBackup(orm);
     return { client, orm };
   } catch (error) {
     client?.close();
     throw databaseStartupError(error, path, migrating);
+  }
+}
+
+function recordBackup(orm: AppDatabase) {
+  const notice = updateNotice();
+  if (!notice?.backup || notice.recorded) return;
+  try {
+    const now = new Date().toISOString();
+    orm.insert(schema.managedBackups).values({ path: notice.backup, createdAt: now, verifiedAt: now })
+      .onConflictDoNothing().run();
+    markUpdateRecorded();
+  } catch {
+    // The file stays on disk and the page notice still names it.
   }
 }
 

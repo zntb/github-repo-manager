@@ -1,11 +1,13 @@
 import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { verifyDatabase } from "../scripts/sqlite-tools";
 import { openDatabase } from "../src/server/db";
-import { repositories, vault } from "../src/server/db/schema";
+import { managedBackups, repositories, vault } from "../src/server/db/schema";
+import { updateNotice } from "../src/server/db/update";
 import { repositoryLocalAction, repositoryNotes } from "../src/server/repository-local";
 import { actualEnvironmentValue, repositorySetup, setupAction } from "../src/server/setup";
 import { vaultEnvelope } from "../src/server/vault";
@@ -38,6 +40,11 @@ test("the release upgrades a populated catalogue while keeping notes and vault c
     const current = openDatabase(database);
     try {
       expect(verifyDatabase(database)).toBe(expectedMigrations);
+      const notice = updateNotice();
+      expect(notice?.migrations).toBe(expectedMigrations - 3);
+      expect(notice?.backup && existsSync(notice.backup)).toBe(true);
+      expect(current.orm.select().from(managedBackups).all())
+        .toContainEqual(expect.objectContaining({ path: notice?.backup }));
       expect(current.orm.select().from(repositories).get()?.nodeId).toBe("release-stable");
       expect(repositoryNotes(repositoryId, current.orm)[0].title).toBe("Existing note");
       const [profile] = repositorySetup(repositoryId, current.orm);

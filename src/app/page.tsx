@@ -18,6 +18,8 @@ import { FavoriteToggle } from "./favorite-toggle";
 import { SavedCatalogueViews } from "./saved-catalogue-views";
 import { Pagination } from "./pagination";
 import { DatabaseFailure } from "./recovery/database-failure";
+import { updateNotice } from "@/server/db/update";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Archive, Download, FileDown, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -87,6 +89,7 @@ export default async function CataloguePage({ searchParams }: {
   const personalTags = options(catalogue.flatMap(entry => entry.personalTags), filters.personalTag);
   const views = savedCatalogueViews(db);
   const exportHref = `/api/export?format=csv${query ? `&${query}` : ""}`;
+  const update = updateNotice();
 
   return (
     <>
@@ -101,6 +104,14 @@ export default async function CataloguePage({ searchParams }: {
           <Link data-slot="button" className={buttonVariants({ size: "lg" })} href="/import"><Download data-icon="inline-start" />Import repositories</Link>
         </div>
       </div>
+      {update && <Alert variant={update.backup ? "default" : "destructive"}>
+        <AlertTitle>{update.backup ? "The catalogue was updated" : "The update ran without a backup"}</AlertTitle>
+        <AlertDescription>
+          {update.backup
+            ? <p>A verified backup was saved before this update: <code>{update.backup}</code>. <Link href="/recovery">Open recovery</Link></p>
+            : <p>{update.error}</p>}
+        </AlertDescription>
+      </Alert>}
       {(catalogue.length > 0 || views.length > 0) && <SavedCatalogueViews views={views} query={query} />}
       {catalogue.length === 0 ? (
         <>
