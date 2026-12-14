@@ -41,9 +41,11 @@ A bulk szinkron panel a hátralévő darabszámot és becsült időt is mutatja.
 | ~~Gyors `quick_check` induláskor, látható figyelmeztetéssel~~ | sérült katalógust azonnal jelez | kész, `cb3b4c8` |
 | ~~Migráció előtt automatikus mentés-emlékeztető~~ | frissítéskor nem vész el adat | kész, `330028a` |
 | ~~`detectorVersion` növelése szabályváltozásnál (megjegyzés és teszt)~~ | a régi szkennelés ne számítson késznek | kész, `3b518f4` |
-| `npm audit` a release workflow-ban | ismert sebezhetőség kiszűrése | kicsi |
+| ~~`npm audit` a release workflow-ban~~ | ismert sebezhetőség kiszűrése | kész, `eddc0e2` |
 | Útvonal-teszt szóközzel és OneDrive mappával Windows-on | ritka, de bosszantó hiba | kicsi |
 | Egyszerű `/api/health` végpont (állapot, vault, verzió) | gyorsabb hibakeresés | kicsi |
+
+A release workflow (`release-checks.yml`) minden jobja a `npm ci` után futtatja a `npm audit --audit-level=high` parancsot. Magas vagy kritikus találat esetén a build elbukik. A `tests/release-workflow.test.ts` ellenőrzi a lépést, a küszöböt és azt, hogy a telepítés után fut. Helyben a parancs most „found 0 vulnerabilities” eredménnyel zöld.
 
 A detektor verziója a `src/server/github/detector.ts`-ben van, mellette a megjegyzés, ami felsorolja, mi számít szabálynak: marker fájlok, manifest függőségek, workspace mappák, limit-ek, tag-sorrend, tag-aliasok. Ezek az értékek adatként állnak (a függőség-szabályok a `manifestRules`-ban, az aliasok a `tagAliases`-ban), és a `tests/detector-version.test.ts` a `rulesFingerprint()` hash-ét rögzíti. Ha bármelyik szabály változik, a teszt elbukik, amíg a `detectorVersion` és a rögzített hash nem frissül. Ellenőriztem: egy limit módosítása elbuktatja a tesztet, visszaállítva zöld.
 
