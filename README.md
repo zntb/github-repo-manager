@@ -145,6 +145,12 @@ npm run db:verify -- "restored/catalogue.sqlite3"
 
 Start the app with `REPO_MANAGER_DB_PATH` set to the restored file. Open the catalogue and unlock with the passphrase in use when the backup was taken. Keep backup files private because they contain local notes and repository details.
 
+## Setup and environment values
+
+**Setup & Environment** needs an unlocked vault. While the vault is locked, the page shows the profile names, item names, and variable names with the values hidden. The page offers no view, edit, or delete action for a value, and the local API refuses every setup change with `423`. Unlock the vault to work with commands, runtime versions, and environment variables.
+
+An unlock session that expires also hides the values. The open page checks the vault state every few seconds and reloads the locked view, so a page load is not needed. Commands and example values stay as plain text in the local catalogue, so keep the catalogue file private. Actual environment values stay encrypted in the vault.
+
 ## Editing and unsaved changes
 
 Forms compare every field they show with the saved values. When they differ, the form shows **Unsaved changes**, and the app asks before you leave the page or open a link. This includes fields that appear after the form opens. A saved or reset form starts a new baseline.

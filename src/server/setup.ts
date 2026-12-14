@@ -8,16 +8,17 @@ import { RequestError } from "./http";
 import { markEdited, requireRepository } from "./repository-local";
 import { encryptedSecret, readSecret } from "./vault";
 
-export function repositorySetup(repositoryId: string, db = database()): SetupProfile[] {
+export function repositorySetup(repositoryId: string, db = database(), unlocked = true): SetupProfile[] {
   const rows = db.select({ id: profiles.id, label: profiles.label }).from(profiles)
     .where(eq(profiles.repositoryId, repositoryId)).orderBy(profiles.label, profiles.id).all();
   return rows.map((row) => ({
     ...row,
     items: db.select({ id: setupItems.id, kind: setupItems.kind, label: setupItems.label, value: setupItems.value })
-      .from(setupItems).where(eq(setupItems.profileId, row.id)).orderBy(setupItems.kind, setupItems.label, setupItems.id).all(),
+      .from(setupItems).where(eq(setupItems.profileId, row.id)).orderBy(setupItems.kind, setupItems.label, setupItems.id).all()
+      .map(item => unlocked ? item : { ...item, value: "" }),
     variables: db.select({ id: variables.id, name: variables.name, example: variables.example, secretId: variables.secretId })
       .from(variables).where(eq(variables.profileId, row.id)).orderBy(variables.name, variables.id).all()
-      .map(({ secretId, ...variable }) => ({ ...variable, hasActual: secretId !== null })),
+      .map(({ secretId, ...variable }) => ({ ...variable, example: unlocked ? variable.example : "", hasActual: secretId !== null })),
   }));
 }
 
@@ -47,6 +48,8 @@ function matchVariable(db: Pick<AppDatabase, "select">, profileId: string, varia
 }
 
 export function setupAction(db: AppDatabase, fields: Record<string, unknown>, key?: Buffer) {
+  if (!key) throw new RequestError(423, "Unlock the vault to view or change setup values.");
+  const sessionKey = key;
   const { action } = fields;
   const repositoryId = identity(fields.repositoryId, "repository");
   return db.transaction((tx) => {
@@ -105,10 +108,9 @@ export function setupAction(db: AppDatabase, fields: Record<string, unknown>, ke
         if (action === "deleteVariable") {
           tx.delete(variables).where(eq(variables.id, variable.id)).run();
         } else if (action === "saveActual" || action === "removeActual") {
-          if (!key) throw new RequestError(423, "Unlock the vault and try again.");
           if (action === "saveActual") {
             const value = text(fields.actual, 16_384, "Use up to 16,384 characters for the actual value.", false);
-            const record = encryptedSecret(key, `environment:${variable.id}:actual`, value, variable.secretId ?? undefined);
+            const record = encryptedSecret(sessionKey, `environment:${variable.id}:actual`, value, variable.secretId ?? undefined);
             tx.insert(secrets).values(record).onConflictDoUpdate({ target: secrets.id, set: record }).run();
             tx.update(variables).set({ secretId: record.id }).where(eq(variables.id, variable.id)).run();
           } else if (variable.secretId) {

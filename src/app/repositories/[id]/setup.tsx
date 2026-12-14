@@ -48,6 +48,23 @@ function VariableEditor({ variable, write, finish }: { variable?: EnvironmentVar
   </DraftForm>;
 }
 
+function LockedProfile({ profile }: { profile: SetupProfile }) {
+  return <section className="panel" aria-label={profile.label}>
+    <h2>{profile.label}</h2>
+    <h3>Commands and runtimes</h3>
+    {profile.items.length === 0 ? <p>No commands or runtime versions saved.</p> :
+      <ul className="record-list">{profile.items.map(item => <li key={item.id}>
+        <strong>{item.label}</strong><span>{setupKinds[item.kind]} · value hidden</span>
+      </li>)}</ul>}
+    <h3>Environment variables</h3>
+    {profile.variables.length === 0 ? <p>No environment variables saved.</p> :
+      <ul className="record-list">{profile.variables.map(variable => <li key={variable.id}>
+        <strong><code>{variable.name}</code></strong>
+        <span>{variable.hasActual ? "Actual value saved" : "No actual value"} · example hidden</span>
+      </li>)}</ul>}
+  </section>;
+}
+
 function ProfileCard({ profile, write, readActual, reveal, clearReveal, notify }: {
   profile: SetupProfile;
   write: Write;
@@ -136,7 +153,11 @@ function ProfileCard({ profile, write, readActual, reveal, clearReveal, notify }
   </section>;
 }
 
-export function RepositorySetup({ repositoryId, profiles }: { repositoryId: string; profiles: SetupProfile[] }) {
+export function RepositorySetup({ repositoryId, profiles, unlocked }: {
+  repositoryId: string;
+  profiles: SetupProfile[];
+  unlocked: boolean;
+}) {
   const router = useRouter();
   const [message, setMessage] = useState("");
   const [error, setError] = useState<{ message: string; locked: boolean }>();
@@ -148,11 +169,30 @@ export function RepositorySetup({ repositoryId, profiles }: { repositoryId: stri
   useEffect(() => {
     const channel = new BroadcastChannel(vaultChannelName);
     const invalidate = () => { generation.current++; };
-    channel.onmessage = (event) => { if (event.data === "locked") { invalidate(); setReveal(undefined); } };
+    channel.onmessage = (event) => {
+      if (event.data === "locked") { invalidate(); setReveal(undefined); router.refresh(); }
+    };
     const hide = () => { if (document.hidden) { invalidate(); setReveal(undefined); } };
     document.addEventListener("visibilitychange", hide);
     return () => { invalidate(); channel.close(); document.removeEventListener("visibilitychange", hide); };
-  }, []);
+  }, [router]);
+
+  useEffect(() => {
+    let active = true;
+    let requested = false;
+    const check = async () => {
+      try {
+        const status = await localApi<{ unlocked: boolean }>("/api/vault");
+        if (active && !requested && status.unlocked !== unlocked) {
+          requested = true;
+          router.refresh();
+        }
+      } catch { /* the next check tries again */ }
+    };
+    void check();
+    const interval = window.setInterval(check, 3000);
+    return () => { active = false; window.clearInterval(interval); };
+  }, [router, unlocked]);
 
   useEffect(() => {
     if (!reveal) return;
@@ -200,10 +240,22 @@ export function RepositorySetup({ repositoryId, profiles }: { repositoryId: stri
     }
   }
 
+  if (!unlocked) return <>
+    <section className="panel" aria-labelledby="setup-heading">
+      <h2 id="setup-heading">Setup &amp; Environment</h2>
+      <p>Setup values are hidden while the vault is locked.</p>
+      <Alert><AlertDescription>
+        <p>Unlock the vault to view, change, or delete setup values.</p>
+        <Link href="/vault">Unlock vault</Link>
+      </AlertDescription></Alert>
+    </section>
+    {profiles.map(profile => <LockedProfile key={profile.id} profile={profile} />)}
+  </>;
+
   return <>
     <section className="panel" aria-labelledby="setup-heading">
       <h2 id="setup-heading">Setup &amp; Environment</h2>
-      <p>Commands are saved as text. Use the <Link href="/vault">vault</Link> for actual environment values.</p>
+      <p>Values are hidden while the vault is locked. Commands are saved as text, and actual environment values stay encrypted in the <Link href="/vault">vault</Link>.</p>
       <DraftForm className="flex items-end gap-2" initial={{ label: "" }} resetOnSave
         save={fields => write({ action: "saveProfile", ...fields })}>
         <label>New profile name <Input name="label" required maxLength={100} placeholder="Development" /></label>

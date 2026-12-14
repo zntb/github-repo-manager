@@ -28,9 +28,9 @@ test("the release upgrades a populated catalogue while keeping notes and vault c
         owner: "alpha", visibility: "private", webUrl: "https://github.com/alpha/release",
         archived: false, fork: false, defaultBranch: "main", githubCreatedAt: "2025-01-01" }).run();
       repositoryLocalAction(legacy.orm, { action: "saveNote", repositoryId, title: "Existing note", body: "Retain this." });
-      setupAction(legacy.orm, { action: "saveProfile", repositoryId, label: "Development" });
+      setupAction(legacy.orm, { action: "saveProfile", repositoryId, label: "Development" }, key);
       const profileId = repositorySetup(repositoryId, legacy.orm)[0].id;
-      setupAction(legacy.orm, { action: "saveVariable", repositoryId, profileId, name: "API_KEY", example: "" });
+      setupAction(legacy.orm, { action: "saveVariable", repositoryId, profileId, name: "API_KEY", example: "" }, key);
       const variableId = repositorySetup(repositoryId, legacy.orm)[0].variables[0].id;
       setupAction(legacy.orm, { action: "saveActual", repositoryId, profileId, variableId, actual: "fixture actual value" }, key);
     } finally { key.fill(0); legacy.client.close(); }

@@ -10,6 +10,7 @@ import { detectorVersion } from "@/server/github/detector";
 import { repositorySyncRecords } from "@/server/github/sync";
 import { repositoryNotes } from "@/server/repository-local";
 import { repositorySetup } from "@/server/setup";
+import { vaultIsUnlocked } from "@/server/vault/unlocked";
 import { stackRecords } from "@/server/stack";
 import { RemoveRepository, RepositoryNotes } from "./notes";
 import { RepositoryCredentials } from "./credentials";
@@ -39,6 +40,7 @@ export default async function RepositoryPage({ params, searchParams }: {
   const requested = (await searchParams).section;
   const section = requested === "notes" || requested === "setup" || requested === "stack" ? requested : "overview";
   const stacks = section === "stack" ? stackRecords(id) : undefined;
+  const unlocked = section === "setup" ? await vaultIsUnlocked() : false;
   const detected = stacks?.detected.get(id);
   const [sync] = repositorySyncRecords(db, id);
   const links = section === "overview" ? linkedCredentials(id) : [];
@@ -61,7 +63,7 @@ export default async function RepositoryPage({ params, searchParams }: {
         lastScan={sync?.status === "partial" && sync.commitState === "current" ? sync.message : undefined}
         stale={Boolean(detected && sync && (sync.commitState === "stale" || detected.sourceSha !== sync.commitSha ||
           detected.version !== detectorVersion))} /> :
-      section === "setup" ? <RepositorySetup repositoryId={id} profiles={repositorySetup(id)} /> : <>
+      section === "setup" ? <RepositorySetup repositoryId={id} profiles={repositorySetup(id, db, unlocked)} unlocked={unlocked} /> : <>
       <section className="panel" aria-labelledby="overview-heading">
         <h2 id="overview-heading">Overview</h2>
         {repository.description && <p>{repository.description}</p>}

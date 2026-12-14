@@ -82,7 +82,9 @@ test("rotates the vault, refuses cross-origin access, and leaves no secret plain
     for (const suffix of ["", "-wal"]) expect((await readFile(app.path + suffix)).includes(value)).toBe(false);
   }
   await app.advance(10 * 60_000 + 1000);
-  await expect(page.getByText("Actual value masked")).toBeVisible();
+  await expect(page.getByText("Unlock the vault to view, change, or delete setup values."))
+    .toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(secret, { exact: true })).toHaveCount(0);
   const old = await page.request.post(`${app.origin}/api/vault`, {
     headers: { origin: app.origin }, data: { action: "unlock", passphrase: fixturePassphrase },
   });

@@ -51,7 +51,7 @@ test("offers a retry and catalogue link after an unexpected page error", async (
   } finally { db.close(); }
 });
 
-test("keeps failed drafts editable and clears secret inputs on vault expiry", async ({ app, page }) => {
+test("keeps failed note drafts editable and hides setup values on vault expiry", async ({ app, page }) => {
   await fixturePost(page.request, app.origin, "/api/vault", { action: "create", passphrase: fixturePassphrase });
   seedRepository(app.path);
   await page.goto(`${app.origin}/repositories/fixture?section=notes`);
@@ -107,10 +107,9 @@ test("keeps failed drafts editable and clears secret inputs on vault expiry", as
   } finally { resumeRequest.resolve(); }
   await saving;
   await expect(alert.getByRole("link", { name: "Unlock vault" })).toHaveAttribute("target", "_blank");
-  await expect(profile.getByLabel("Actual value", { exact: true })).toHaveValue("");
-  await expect(profile.getByLabel("Example value")).toHaveValue("example only");
-  await expect(profile.getByText("Unsaved changes", { exact: true })).toBeVisible();
-  await profile.getByRole("button", { name: "Save variable" }).click();
-  await expect(profile.getByText("example only", { exact: true })).toBeVisible();
-  await expect(profile.getByText("Unsaved changes", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Unlock the vault to view, change, or delete setup values."))
+    .toBeVisible({ timeout: 10_000 });
+  await expect(page.getByLabel("Example value")).toHaveCount(0);
+  await expect(page.getByText("example only", { exact: true })).toHaveCount(0);
+  await expect(profile).toBeVisible();
 });
