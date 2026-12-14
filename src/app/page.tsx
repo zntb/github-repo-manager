@@ -19,6 +19,7 @@ import { SavedCatalogueViews } from "./saved-catalogue-views";
 import { Pagination } from "./pagination";
 import { DatabaseFailure } from "./recovery/database-failure";
 import { updateNotice } from "@/server/db/update";
+import { catalogueCheck } from "@/server/db/health";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Archive, Download, FileDown, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -90,6 +91,7 @@ export default async function CataloguePage({ searchParams }: {
   const views = savedCatalogueViews(db);
   const exportHref = `/api/export?format=csv${query ? `&${query}` : ""}`;
   const update = updateNotice();
+  const check = catalogueCheck();
 
   return (
     <>
@@ -104,6 +106,13 @@ export default async function CataloguePage({ searchParams }: {
           <Link data-slot="button" className={buttonVariants({ size: "lg" })} href="/import"><Download data-icon="inline-start" />Import repositories</Link>
         </div>
       </div>
+      {check && !check.ok && <Alert variant="destructive">
+        <AlertTitle>The catalogue failed the quick integrity check</AlertTitle>
+        <AlertDescription>
+          <p>{check.detail} Create a backup and restore from a verified copy before you keep working.</p>
+          <p><Link href="/recovery">Open recovery</Link></p>
+        </AlertDescription>
+      </Alert>}
       {update && <Alert variant={update.backup ? "default" : "destructive"}>
         <AlertTitle>{update.backup ? "The catalogue was updated" : "The update ran without a backup"}</AlertTitle>
         <AlertDescription>

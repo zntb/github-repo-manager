@@ -7,6 +7,7 @@ import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { databasePath } from "./path";
 import * as schema from "./schema";
 import { DatabaseStartupError, databaseStartupError } from "./startup-error";
+import { checkCatalogue } from "./health";
 import { markUpdateRecorded, prepareUpdate, updateNotice } from "./update";
 
 export { databasePath } from "./path";
@@ -24,6 +25,7 @@ export function openDatabase(path: string, migrationsFolder = resolve("drizzle")
     client.pragma("busy_timeout = 5000");
     client.pragma("foreign_keys = ON");
     client.pragma("journal_mode = WAL");
+    if (path !== ":memory:") checkCatalogue(client);
     client.exec("BEGIN IMMEDIATE; ROLLBACK;");
     const orm = drizzle(client, { schema });
     if (path !== ":memory:") prepareUpdate(client, path, migrationsFolder);
