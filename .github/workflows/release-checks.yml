@@ -42,11 +42,11 @@ jobs:
         run: npm run build
       - name: Temporary-database startup smoke
         run: npm run smoke
-      - name: Install Chromium and Linux dependencies
+      - name: Install browsers and Linux dependencies
         if: runner.os == 'Linux'
-        run: npx --no-install playwright install --with-deps chromium
-      - name: Install Chromium
+        run: npx --no-install playwright install --with-deps chromium firefox webkit
+      - name: Install browsers
         if: runner.os == 'Windows'
-        run: npx --no-install playwright install chromium
-      - name: Chromium tests with GitHub fixtures
+        run: npx --no-install playwright install chromium firefox webkit
+      - name: Browser tests with GitHub fixtures
         run: npx --no-install playwright test
