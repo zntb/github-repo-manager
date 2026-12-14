@@ -159,6 +159,9 @@ test("shows sync recovery actions and retries only visible incomplete repositori
   await expect(table.getByRole("link", { name: "Review stack scan" })).toHaveAttribute("href", `${corePath}?section=stack`);
   await expect(table.getByRole("link", { name: "Check connection" })).toHaveAttribute("href", "/connections");
   await expect(table.getByText("Next eligible retry")).toBeVisible();
+  await expect(table.getByText("The stack scan did not finish.")).toBeVisible();
+  await expect(table.getByText("GitHub rejected the credential.")).toBeVisible();
+  await expect(table.getByText("GitHub rate limit reached.")).toBeVisible();
   await expect(table.getByText("Next eligible retry").locator("time").first())
     .toHaveAttribute("datetime", new Date(limited.retryAt!).toISOString());
   await expect(page.getByRole("button", { name: "Retry visible incomplete syncs (3)" })).toBeVisible();

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { catalogueAccessLabels, catalogueHref, catalogueQuery, catalogueSyncLabels, filterCatalogue, freshnessLabels, groupCatalogue,
   readFilters, sortFields, type CatalogueEntry } from "@/lib/catalogue";
 import { pageWindow, readPage } from "@/lib/pagination";
+import { syncFailureCause } from "@/lib/sync";
 import { loadCatalogue } from "@/server/catalogue";
 import { savedCatalogueViews } from "@/server/catalogue-organization";
 import { openPageDatabase } from "@/server/db";
@@ -46,7 +47,8 @@ function RepositoryList({ entries }: { entries: CatalogueEntry[] }) {
               <Badge variant={entry.syncStatus === "complete" ? "default" : "secondary"}>{catalogueSyncLabels[entry.syncStatus]}</Badge>
               {entry.latestSync && <span className="table-tags">Last attempt <RelativeTime value={entry.latestSync.attemptedAt} /></span>}
               {entry.access !== "local" && entry.latestSync && entry.syncStatus !== "complete" &&
-                <div className="table-tags"><SyncRecovery failure={entry.latestSync} repositoryId={entry.id} /></div>}
+                <div className="table-tags"><span>{syncFailureCause(entry.latestSync.failureCode)} </span>
+                  <SyncRecovery failure={entry.latestSync} repositoryId={entry.id} /></div>}
             </TableCell>
           </TableRow>
         ))}

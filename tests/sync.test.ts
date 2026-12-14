@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { expect, test } from "vitest";
 import type { RemoteRepository } from "../src/lib/repository";
+import { syncFailureCause, type SyncFailureCode } from "../src/lib/sync";
 import { openDatabase } from "../src/server/db";
 import { accounts, bulkRuns, credentials, repositories, repositoryCredentials, secrets, syncRecords, validators } from "../src/server/db/schema";
 import { GitHubClient, GitHubFailure } from "../src/server/github/client";
@@ -173,4 +174,16 @@ test("keeps locked bulk work pending and blocks another run until cancellation",
     cancelBulk(orm, id);
     expect(bulkState(orm).run).toMatchObject({ status: "cancelled", processed: 0 });
   } finally { client.close(); }
+});
+
+test("names a short cause for every sync failure code", () => {
+  const codes: SyncFailureCode[] = ["auth", "permission", "unavailable", "conflict", "rate-limit", "timeout",
+    "offline", "upstream", "invalid-response", "empty", "vault-locked", "access-review", "scan-partial", "local-error"];
+  for (const code of codes) {
+    const cause = syncFailureCause(code);
+    expect(cause).toMatch(/^[A-Z].*\.$/);
+    expect(cause!.length).toBeLessThanOrEqual(60);
+  }
+  expect(syncFailureCause(null)).toBeUndefined();
+  expect(syncFailureCause(undefined)).toBeUndefined();
 });

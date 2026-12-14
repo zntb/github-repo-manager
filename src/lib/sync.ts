@@ -63,3 +63,25 @@ export const syncLabels: Record<SyncStatus, string> = {
 };
 
 export const accessReviewMessage = "Review needed. GitHub could not confirm access or availability with any linked credential.";
+
+/** Short cause of the last sync attempt, for catalogue rows that need attention. */
+export const syncFailureCauses: Record<SyncFailureCode, string> = {
+  auth: "GitHub rejected the credential.",
+  permission: "The credential lacks a required permission.",
+  unavailable: "GitHub could not confirm the repository.",
+  conflict: "The repository changed during the sync.",
+  "rate-limit": "GitHub rate limit reached.",
+  timeout: "GitHub did not answer in time.",
+  offline: "GitHub is unreachable.",
+  upstream: "GitHub returned an error.",
+  "invalid-response": "GitHub returned unexpected data.",
+  empty: "The repository is empty.",
+  "vault-locked": "The vault is locked.",
+  "access-review": "GitHub could not confirm access.",
+  "scan-partial": "The stack scan did not finish.",
+  "local-error": "The sync could not be saved locally.",
+};
+
+export function syncFailureCause(code?: SyncFailureCode | null) {
+  return code ? syncFailureCauses[code] : undefined;
+}
