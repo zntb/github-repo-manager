@@ -186,6 +186,8 @@ In the catalogue, a row that needs attention also shows the short cause of its l
 
 Stack detection scans the commit SHA shown in Stack. It checks the root plus up to three child projects in each of `apps` and `packages`, in that directory order and with names sorted inside each directory. It considers at most 18 evidence files and 256 KiB of evidence per scan, with a 48 KiB per-file limit and at most 22 evidence requests before transport retries. Framework signals rank ahead of general language signals. For ties, the fixed order is Next.js, Laravel, React, Solidity, Rust, Go, Python, TypeScript, JavaScript, and PHP. GitHub’s current language inventory can provide lower-confidence signals when manifests and markers yield no tags. Manual overrides take precedence and survive sync.
 
+The detector records its rule version with every scan. A saved scan is reused only when the commit and the version match, so a rule change cannot hide behind an old result. Bump `detectorVersion` in `src/server/github/detector.ts` in the same change as a rule. The comment there lists what counts as a rule. `tests/detector-version.test.ts` records the version and a fingerprint of the rules, and fails until both are updated.
+
 ## Catalogue organization
 
 Select a repository's star to pin it ahead of unstarred results. Use **Favorites** for a favorites-only view. In a repository's Overview, add or remove **Personal tags**, then use the catalogue's **Personal tag** filter or search to find matching repositories. Favorites and personal tags work offline and stay attached through GitHub renames and sync.
