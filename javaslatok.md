@@ -16,7 +16,7 @@ Ez a fájl a következő munkák listája. A 2026-12-09-i vizsgálati jelentés 
 | ~~Üres katalógusnál három lépéses kezdőútmutató (vault, token, import)~~ | könnyebb első indítás | kész, `8cc1c76` |
 | ~~„Needs attention” soroknál a kiváltó ok rövid magyarázata~~ | kevesebb bizonytalanság | kész, `1abf9e6` |
 | ~~`/` billentyű a keresőmezőre ugrik, `Esc` zárja a paneleket~~ | gyorsabb billentyűs használat | kész, `c087f5b` |
-| Keresés a jegyzetek szövegében is | jobb megtalálás | közepes |
+| ~~Keresés a jegyzetek szövegében is~~ | jobb megtalálás | kész, `c1454a2` |
 | Sűrű táblázat nézet sok repónál | kevesebb görgetés | közepes |
 | Bulk szinkronnál hátralévő darabszám és becsült idő | kiszámíthatóbb várakozás | kicsi |
 
@@ -25,6 +25,8 @@ A relatív idő a katalógus Sync oszlopában („Last attempt 2 hours ago”) �
 A „Needs attention” sorok rövid okát a `syncFailureCauses` tábla adja (`src/lib/sync.ts`): minden hibakódhoz egy mondat, például „The stack scan did not finish.” vagy „GitHub rejected the credential.”. A katalógus Sync oszlopa a helyreállító link előtt mutatja. A `syncFailureCause()` `null` és `undefined` értékre `undefined`-et ad, és a teszt ellenőrzi, hogy minden kódhoz legfeljebb 60 karakteres magyarázat tartozik.
 
 A `/` billentyű a katalógus keresőmezőjére visz és kijelöli a szövegét. Az új `src/app/keyboard-shortcuts.tsx` a `layout.tsx`-ben fut, más mezőben gépelés közben nem lép működésbe, és a mező `aria-keyshortcuts="/"` jelzést kapott. Az `Esc` lezárja a nyitott szerkesztőt (a `DraftForm` új `onCancel` propja), a **Saved views** panelt és a megerősítő ablakot.
+
+A keresés a jegyzetek szövegére is illeszkedik. A `loadCatalogue()` egy lekérdezéssel összegyűjti a jegyzetcímeket és -szövegeket, és `noteText` mezőként adja a bejegyzéshez; a `filterCatalogue()` ezt is nézi. A szöveg a szerveren marad, az export mezői nem változtak.
 
 ## Hibamentes futás és tesztelés
 

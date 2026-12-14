@@ -188,6 +188,8 @@ Stack detection scans the commit SHA shown in Stack. It checks the root plus up 
 
 Select a repository's star to pin it ahead of unstarred results. Use **Favorites** for a favorites-only view. In a repository's Overview, add or remove **Personal tags**, then use the catalogue's **Personal tag** filter or search to find matching repositories. Favorites and personal tags work offline and stay attached through GitHub renames and sync.
 
+Search matches repository names, descriptions, stack tags, personal tags, and the titles and bodies of local notes. A note word finds its repository even when the name and tags do not contain it.
+
 Choose **Export CSV** on the catalogue to save the rows that match the current filters. The file holds repository names, owners, visibility, stacks, personal tags, sync state, and note counts. It never holds tokens or setup values. Use `/api/export?format=json` for the same fields as JSON.
 
 Apply the filters you want, open **Saved views**, and choose **Save current view** after entering a name. The saved link opens the same filters, sort, and grouping at the first page. Catalogue and bulk results each show up to 50 entries per page. **Retry visible incomplete syncs** uses the current catalogue page. **Retry incomplete syncs** in the bulk panel covers all incomplete linked repositories in the report.
