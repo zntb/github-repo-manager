@@ -171,7 +171,7 @@ Sync a repository from Overview or use **Sync all linked repositories** in the c
 
 Use **Discover and sync all connections** in the catalogue to check every connected credential, add repositories they can discover, and refresh linked repositories. Unlock the vault before running it. When GitHub reports a repository as unavailable through every linked credential, sync flags it for review. The catalogue keeps that repository and its local data, and you can remove it manually from its Overview.
 
-The **Bulk sync** panel shows saved progress across tabs. If the server stops or the vault session expires, unlock the vault and choose **Resume bulk sync** to continue the pending work. **Cancel bulk sync** lets the current item finish and cancels the rest. Finish or cancel the current run before starting another.
+The **Bulk sync** panel shows saved progress across tabs. An active run also shows how many items remain and an estimated time, measured from the pace of the current run. If the server stops or the vault session expires, unlock the vault and choose **Resume bulk sync** to continue the pending work. **Cancel bulk sync** lets the current item finish and cancels the rest. Finish or cancel the current run before starting another.
 
 | Outcome | Meaning |
 | --- | --- |

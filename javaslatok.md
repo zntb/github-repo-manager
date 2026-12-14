@@ -18,7 +18,7 @@ Ez a fájl a következő munkák listája. A 2026-12-09-i vizsgálati jelentés 
 | ~~`/` billentyű a keresőmezőre ugrik, `Esc` zárja a paneleket~~ | gyorsabb billentyűs használat | kész, `c087f5b` |
 | ~~Keresés a jegyzetek szövegében is~~ | jobb megtalálás | kész, `c1454a2` |
 | ~~Sűrű táblázat nézet sok repónál~~ | kevesebb görgetés | kész, `ffb898e` |
-| Bulk szinkronnál hátralévő darabszám és becsült idő | kiszámíthatóbb várakozás | kicsi |
+| ~~Bulk szinkronnál hátralévő darabszám és becsült idő~~ | kiszámíthatóbb várakozás | kész, `b9e488a` |
 
 A relatív idő a katalógus Sync oszlopában („Last attempt 2 hours ago”) és az Overview **Last sync attempt** / **Last complete sync** soraiban jelenik meg. Az új `src/lib/relative-time.ts` adja a címkét, a `src/app/relative-time.tsx` elem a pontos helyi időt a `title` attribútumban tartja. Az egységek: perc, óra, nap, hónap (30 nap), év (365 nap); 60 másodpercen belül „Just now”.
 
@@ -29,6 +29,8 @@ A `/` billentyű a katalógus keresőmezőjére visz és kijelöli a szövegét.
 A keresés a jegyzetek szövegére is illeszkedik. A `loadCatalogue()` egy lekérdezéssel összegyűjti a jegyzetcímeket és -szövegeket, és `noteText` mezőként adja a bejegyzéshez; a `filterCatalogue()` ezt is nézi. A szöveg a szerveren marad, az export mezői nem változtak.
 
 A **Compact rows** jelölőnégyzet kisebb cellamargót ad, és elrejti a másodlagos sorokat (stack tagek, sync ok, utolsó kísérlet). Az érték a `compact=true` paraméterben utazik, ezért a mentett nézet is megtartja; a stílus a `globals.css` `.compact` szabályaiban van.
+
+A bulk szinkron panel a hátralévő darabszámot és becsült időt is mutatja. A mérés a panel első mintájától számít (futás-azonosító, időpont, kész darabszám), így a közben megnyitott lap is ad becslést. A szöveget a `durationLabel()` (`src/lib/relative-time.ts`) adja a legnagyobb egész egységben, például „about 45 seconds left”.
 
 ## Hibamentes futás és tesztelés
 
