@@ -45,8 +45,9 @@ export function installGitHubFixture() {
       if (user.login === "beta") return state.rejectBetaDiscovery ? Response.json({}, { status: 401 }) : Response.json([beta]);
       if (url.searchParams.get("per_page") === "1") return Response.json([core]);
       if (url.searchParams.get("page") === "2") return Response.json(state.missingExtra ? [] : [extra]);
+      const perPage = url.searchParams.get("per_page") ?? "30";
       return Response.json([core, hidden], {
-        headers: { link: '<https://api.github.com/user/repos?per_page=30&page=2>; rel="next"' },
+        headers: { link: `<https://api.github.com/user/repos?per_page=${perPage}&page=2>; rel="next"` },
       });
     }
     if (url.pathname === "/orgs/workspace/repos" && token === "github_pat_fixture_org") {
@@ -94,7 +95,9 @@ export function installGitHubFixture() {
         throw new Error("Unexpected evidence path");
       }
       if (url.pathname !== `/repos/${repository.full_name}`) throw new Error("Unexpected repository request");
-      return conditionalFixture(request, `"metadata-${repository.node_id}-${branch}"`, { ...repository, default_branch: branch });
+      const updatedAt = state.updatedAt ?? (state.sha ? "2026-12-02T10:00:00Z" : repository.updated_at);
+      return conditionalFixture(request, `"metadata-${repository.node_id}-${branch}-${updatedAt}"`,
+        { ...repository, default_branch: branch, updated_at: updatedAt });
     }
     return Response.json({ message: "Forbidden" }, { status: 403 });
   };

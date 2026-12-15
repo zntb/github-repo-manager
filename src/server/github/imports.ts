@@ -57,7 +57,8 @@ export function persistImport(db: AppDatabase, credentialId: string, revision: n
 }
 
 export async function discoverConnection(db: AppDatabase, key: () => Buffer, id: string,
-  checkpoint: (tx: AppTransaction, added: number) => void) {
+  checkpoint: (tx: AppTransaction, added: number) => void,
+  onImported?: (credentialId: string, saved: Array<{ id: string; metadata: RemoteRepository }>) => void) {
   const credential = getCredential(id, db);
   const token = readSecretBytes(db, key(), credential.secretId, `credential:${id}:token`);
   const discovered = new Map<string, RemoteRepository>();
@@ -73,16 +74,20 @@ export async function discoverConnection(db: AppDatabase, key: () => Buffer, id:
     token.fill(0);
   }
   key();
+  const saved: Array<{ id: string; metadata: RemoteRepository }> = [];
   db.transaction((tx) => {
     if (getCredential(id, tx).revision !== credential.revision) {
       throw new RequestError(409, "The credential changed during discovery. Try again.");
     }
     let added = 0;
     for (const entry of discovered.values()) {
-      if (writeImport(tx, id, entry).added) added++;
+      const record = writeImport(tx, id, entry);
+      if (record.added) added++;
+      saved.push({ id: record.id, metadata: entry });
     }
     checkpoint(tx, added);
   });
+  onImported?.(id, saved);
 }
 
 export async function discoveryAction(request: NextRequest, fields: Record<string, unknown>) {

@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import type { RemoteRepository } from "../src/lib/repository";
 import { syncFailureCause, type SyncFailureCode } from "../src/lib/sync";
 import { openDatabase } from "../src/server/db";
-import { accounts, bulkRuns, credentials, repositories, repositoryCredentials, secrets, syncRecords, validators } from "../src/server/db/schema";
+import { accounts, bulkResults, bulkRuns, credentials, repositories, repositoryCredentials, secrets, syncRecords, validators } from "../src/server/db/schema";
 import { GitHubClient, GitHubFailure } from "../src/server/github/client";
 import { bulkState, cancelBulk, processBulk, resumeBulk, startBulk } from "../src/server/github/bulk";
 import { readSnapshots, syncRepository } from "../src/server/github/sync";
@@ -130,6 +130,64 @@ test("persists reusable snapshots under the credential revision without transfer
   } finally { client.close(); }
 });
 
+test("skips commit and stack reads when the repository metadata matches the last complete sync", async () => {
+  const { orm, client, key } = seed();
+  try {
+    let metadata = { ...initial, githubUpdatedAt: "2026-01-01T00:00:00Z" };
+    let commits = 0;
+    let scans = 0;
+    const remote = {
+      repository: async () => metadata,
+      latestCommit: async () => { commits++; return commit; },
+      contents: async () => { scans++; return []; },
+      languages: async () => [],
+    };
+    expect((await syncRepository(orm, "local", key, remote)).status).toBe("complete");
+    expect(commits).toBe(1);
+    const firstScans = scans;
+    expect(firstScans).toBeGreaterThan(0);
+    expect(await syncRepository(orm, "local", key, remote)).toMatchObject({
+      status: "complete", message: "No changes since the last sync.",
+    });
+    expect(commits).toBe(1);
+    expect(scans).toBe(firstScans);
+    metadata = { ...metadata, githubPushedAt: "2026-01-02T00:00:00Z" };
+    expect(await syncRepository(orm, "local", key, remote)).toMatchObject({
+      status: "complete", message: "Repository refreshed.",
+    });
+    expect(commits).toBe(2);
+  } finally { client.close(); }
+});
+
+test("uses fresh listed metadata without repository requests and skips unchanged commits", async () => {
+  const { orm, client, key } = seed();
+  try {
+    let metadataCalls = 0;
+    let commitCalls = 0;
+    const metadata = { ...initial, githubUpdatedAt: "2026-01-01T00:00:00Z" };
+    const remote = {
+      repository: async () => { metadataCalls++; return metadata; },
+      latestCommit: async () => { commitCalls++; return commit; },
+      contents: async () => [],
+      languages: async () => [],
+    };
+    expect((await syncRepository(orm, "local", key, remote, undefined,
+      new Map([["preferred", metadata]]))).status).toBe("complete");
+    expect(metadataCalls).toBe(0);
+    expect(commitCalls).toBe(1);
+    expect(await syncRepository(orm, "local", key, remote, undefined,
+      new Map([["preferred", metadata]]))).toMatchObject({
+      status: "complete", message: "No changes since the last sync.",
+    });
+    expect(metadataCalls).toBe(0);
+    expect(commitCalls).toBe(1);
+    const changed = { ...metadata, githubPushedAt: "2026-01-02T00:00:00Z" };
+    await syncRepository(orm, "local", key, remote, undefined, new Map([["preferred", changed]]));
+    expect(metadataCalls).toBe(0);
+    expect(commitCalls).toBe(2);
+  } finally { client.close(); }
+});
+
 test("persists the earliest retry time and clears the failure after a successful sync", async () => {
   const { orm, client, key } = seed();
   try {
@@ -147,6 +205,65 @@ test("persists the earliest retry time and clears the failure after a successful
     await syncRepository(orm, "local", key, { ...remote, repository: async () => initial });
     expect(orm.select().from(syncRecords).get()).toMatchObject({ status: "complete", failureCode: null, retryAt: null });
   } finally { client.close(); }
+});
+
+test("skips unchanged bulk repositories with no repository requests after one listing", async () => {
+  const { orm, client, key } = seed();
+  const original = globalThis.fetch;
+  try {
+    const repos: RemoteRepository[] = [];
+    for (let index = 1; index <= 5; index++) {
+      const id = index === 1 ? "local" : `repo-${index}`;
+      const metadata: RemoteRepository = {
+        nodeId: `node-${index}`, name: `test-${index}`, fullName: `alpha/test-${index}`, owner: "alpha",
+        visibility: "private", webUrl: `https://github.com/alpha/test-${index}`, archived: false, fork: false,
+        defaultBranch: "main", githubCreatedAt: "2025-01-01T00:00:00.000Z",
+        githubUpdatedAt: "2026-01-01T00:00:00.000Z", githubPushedAt: "2026-01-01T00:00:00.000Z", description: null,
+      };
+      repos.push(metadata);
+      if (index > 1) {
+        orm.insert(repositories).values({ id, ...metadata }).run();
+        orm.insert(repositoryCredentials).values({ credentialId: "preferred", repositoryId: id,
+          access: "available", checkedAt: "2026-01-01" }).run();
+      } else {
+        orm.update(repositories).set(metadata).where(eq(repositories.id, "local")).run();
+      }
+    }
+    for (const metadata of repos) {
+      const id = metadata.nodeId === "node-1" ? "local" : `repo-${metadata.nodeId.split("-")[1]}`;
+      await syncRepository(orm, id, key, {
+        repository: async () => metadata,
+        latestCommit: async () => ({ ...commit, url: `${metadata.webUrl}/commit/${sha}` }),
+        contents: async () => [], languages: async () => [],
+      });
+    }
+    let lists = 0;
+    let repositoryRequests = 0;
+    globalThis.fetch = async (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.pathname === "/user/repos") {
+        lists++;
+        return Response.json(repos.map(metadata => ({
+          node_id: metadata.nodeId, name: metadata.name, full_name: metadata.fullName, owner: { login: metadata.owner },
+          html_url: metadata.webUrl, description: metadata.description, visibility: metadata.visibility,
+          archived: metadata.archived, fork: metadata.fork, default_branch: metadata.defaultBranch,
+          created_at: metadata.githubCreatedAt, updated_at: metadata.githubUpdatedAt, pushed_at: metadata.githubPushedAt,
+        })));
+      }
+      if (url.pathname.startsWith("/repos/")) repositoryRequests++;
+      return Response.json({}, { status: 404 });
+    };
+    const runId = startBulk(orm, "linked");
+    await processBulk(orm, runId, key);
+    expect(lists).toBeGreaterThan(0);
+    expect(repositoryRequests).toBe(0);
+    expect(orm.select().from(bulkResults).all()).toHaveLength(5);
+    expect(orm.select().from(bulkResults).all()).toSatisfy((rows: Array<{ status: string; message: string }>) =>
+      rows.every(row => row.status === "complete" && row.message === "No changes since the last sync."));
+  } finally {
+    globalThis.fetch = original;
+    client.close();
+  }
 });
 
 test("reports an interrupted bulk run without writing it", () => {

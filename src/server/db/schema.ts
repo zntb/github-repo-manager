@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { blob, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import type { RemoteRepository } from "../../lib/repository";
 import type { Detection, PrimaryStack, StackEvidence, StackTag } from "../../lib/stack";
 import type { BulkItemResult, BulkMode, BulkPauseReason, BulkPhase, BulkStatus, CommitState, SyncFailureCode, SyncStatus } from "../../lib/sync";
 
@@ -174,6 +175,7 @@ export const syncRecords = sqliteTable("repository_sync", {
   commitSubject: text("commit_subject"),
   commitDate: text("commit_date"),
   commitUrl: text("commit_url"),
+  syncedMetadata: text("synced_metadata", { mode: "json" }).$type<RemoteRepository>(),
 }, (table) => [
   check("sync_outcome_status", sql`${table.status} in ('complete', 'partial', 'failed', 'deferred')`),
   check("sync_commit_state", sql`${table.commitState} in ('unknown', 'current', 'stale', 'empty')`),

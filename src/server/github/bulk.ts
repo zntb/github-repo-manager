@@ -1,12 +1,14 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, count, eq, exists, inArray, isNull, ne, notInArray } from "drizzle-orm";
+import type { RemoteRepository } from "../../lib/repository";
 import type { BulkItemResult, BulkMode, BulkPauseReason, BulkRun, BulkState, SyncOutcome } from "../../lib/sync";
 import { pageWindow } from "../../lib/pagination";
 import type { AppDatabase, AppTransaction } from "../db";
 import { bulkItems, bulkResults, bulkRuns, credentials, repositories, repositoryCredentials } from "../db/schema";
 import { RequestError } from "../http";
-import { GitHubFailure } from "./client";
+import { readSecretBytes } from "../vault";
+import { GitHubFailure, github } from "./client";
 import { discoverConnection } from "./imports";
 import { syncRepository } from "./sync";
 
@@ -213,22 +215,94 @@ function pauseBulk(db: AppDatabase, id: string, reason: BulkPauseReason) {
   }, { behavior: "immediate" });
 }
 
+async function prefetchFreshMetadata(db: AppDatabase, runId: string, key: () => Buffer,
+  target: Map<string, Map<string, RemoteRepository>>) {
+  const pending = db.selectDistinct({ id: bulkItems.targetId }).from(bulkItems)
+    .where(and(eq(bulkItems.runId, runId), eq(bulkItems.kind, "repository"), isNull(bulkItems.result))).all();
+  if (pending.length < 5) return;
+  const pendingIds = new Set(pending.map(row => row.id));
+  const nodeRows = db.select({ id: repositories.id, nodeId: repositories.nodeId }).from(repositories).all();
+  const nodeByRepository = new Map<string, string>();
+  const repositoryByNode = new Map<string, string>();
+  for (const row of nodeRows) {
+    if (!pendingIds.has(row.id)) continue;
+    nodeByRepository.set(row.id, row.nodeId);
+    repositoryByNode.set(row.nodeId, row.id);
+  }
+  const links = db.select({ repositoryId: repositoryCredentials.repositoryId, id: credentials.id,
+    ownerKind: credentials.ownerKind, resourceOwner: credentials.resourceOwner,
+    secretId: credentials.secretId, rateLimitedUntil: credentials.rateLimitedUntil })
+    .from(repositoryCredentials).innerJoin(credentials, eq(credentials.id, repositoryCredentials.credentialId))
+    .orderBy(credentials.id).all().filter(link => pendingIds.has(link.repositoryId));
+  const targets = new Map<string, { credential: typeof links[number]; nodeIds: Set<string> }>();
+  for (const link of links) {
+    const nodeId = nodeByRepository.get(link.repositoryId);
+    if (!nodeId) continue;
+    let group = targets.get(link.id);
+    if (!group) {
+      group = { credential: link, nodeIds: new Set() };
+      targets.set(link.id, group);
+    }
+    group.nodeIds.add(nodeId);
+  }
+  for (const { credential, nodeIds } of targets.values()) {
+    if (credential.rateLimitedUntil && credential.rateLimitedUntil > Date.now()) continue;
+    let token: Buffer | undefined;
+    try {
+      token = readSecretBytes(db, key(), credential.secretId, `credential:${credential.id}:token`);
+      const remaining = new Set(nodeIds);
+      let page: number | null = 1;
+      while (page !== null && remaining.size) {
+        const result = await github.list(token, credential.ownerKind, credential.resourceOwner, page, 100);
+        for (const entry of result.repositories) {
+          if (!remaining.delete(entry.nodeId)) continue;
+          const repositoryId = repositoryByNode.get(entry.nodeId);
+          if (!repositoryId) continue;
+          let perRepository = target.get(repositoryId);
+          if (!perRepository) { perRepository = new Map(); target.set(repositoryId, perRepository); }
+          perRepository.set(credential.id, entry);
+        }
+        page = result.next;
+      }
+    } catch (error) {
+      if (error instanceof RequestError && error.status === 423) throw error;
+      if (!GitHubFailure.is(error) && !(error instanceof RequestError)) throw error;
+    } finally {
+      token?.fill(0);
+    }
+  }
+}
+
 export async function processBulk(db: AppDatabase, id: string, key: () => Buffer) {
+  const freshByRepository = new Map<string, Map<string, RemoteRepository>>();
+  const rememberFresh = (credentialId: string, saved: Array<{ id: string; metadata: RemoteRepository }>) => {
+    for (const { id: repositoryId, metadata } of saved) {
+      let perRepository = freshByRepository.get(repositoryId);
+      if (!perRepository) { perRepository = new Map(); freshByRepository.set(repositoryId, perRepository); }
+      perRepository.set(credentialId, metadata);
+    }
+  };
   try {
+    const initial = db.select().from(bulkRuns).where(eq(bulkRuns.id, id)).get();
+    if (initial?.status === "running" && initial.runnerPid === process.pid && initial.phase === "repositories") {
+      await prefetchFreshMetadata(db, id, key, freshByRepository);
+    }
     for (let next = nextItem(db, id); next; next = nextItem(db, id)) {
       const { item, run } = next;
       key();
       const checkpoint = (tx: AppTransaction, result: BulkItemResult) => saveResult(tx, item, result, run.mode);
       try {
         if (item.kind === "connection") {
-          await discoverConnection(db, key, item.targetId, (tx, added) => checkpoint(tx, { kind: "connection", added }));
+          await discoverConnection(db, key, item.targetId, (tx, added) => checkpoint(tx, { kind: "connection", added }),
+            rememberFresh);
         } else {
           if (!db.select({ id: repositoryCredentials.credentialId }).from(repositoryCredentials)
             .where(eq(repositoryCredentials.repositoryId, item.targetId)).limit(1).get()) {
             throw new RequestError(409, "The repository has no linked credentials.");
           }
           const outcome = await syncRepository(db, item.targetId, key, undefined,
-            (tx, result) => checkpoint(tx, { kind: "repository", outcome: result }));
+            (tx, result) => checkpoint(tx, { kind: "repository", outcome: result }),
+            freshByRepository.get(item.targetId));
           // A coalesced sync may already have committed before it was joined.
           if (!db.select({ result: bulkItems.result }).from(bulkItems).where(itemKey(item)).get()?.result) {
             db.transaction((tx) => checkpoint(tx, { kind: "repository", outcome }));
