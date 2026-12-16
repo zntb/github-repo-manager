@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { catalogueAccessLabels } from "@/lib/catalogue";
+import { Badge } from "@/components/ui/badge";
 import { isAmbiguousAccess } from "@/lib/sync";
 import { loadCatalogue } from "@/server/catalogue";
 import { openPageDatabase } from "@/server/db";
@@ -68,7 +69,8 @@ export default async function RepositoryPage({ params, searchParams }: {
         <h2 id="overview-heading">Overview</h2>
         {repository.description && <p>{repository.description}</p>}
         <dl className="facts">
-          <div><dt>Visibility</dt><dd>{repository.visibility}{repository.archived ? " · archived" : ""}{repository.fork ? " · fork" : ""}</dd></div>
+          <div><dt>Visibility</dt><dd>{repository.visibility}{repository.archived && <> <Badge variant="outline">Archived</Badge></>}</dd></div>
+          {repository.fork && <div><dt>Fork</dt><dd>Forked{repository.forkParent && <> from <a href={repository.forkParent.webUrl} target="_blank" rel="noopener noreferrer">{repository.forkParent.fullName}</a></>}</dd></div>}
           <div><dt>GitHub access</dt><dd>{catalogueAccessLabels[repository.access]}</dd></div>
           <div><dt>Default branch</dt><dd>{repository.defaultBranch || "Unavailable"}</dd></div>
           <div><dt>Created on GitHub</dt><dd><LocalDate value={repository.githubCreatedAt} /></dd></div>

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { databasePath, openDatabase } from "../src/server/db";
-import { accounts, bulkResults, repositories, repositoryCredentials, syncRecords } from "../src/server/db/schema";
+import { accounts, bulkResults, repositoryCredentials, syncRecords } from "../src/server/db/schema";
 import { databaseStartupError } from "../src/server/db/startup-error";
 import { makeHistoricalMigrations } from "./support/migrations";
 
@@ -83,12 +83,9 @@ test("upgrades existing review and vault deferrals to structured failure codes",
     await makeHistoricalMigrations(historical, 7);
     const old = openDatabase(path, historical);
     try {
-      old.orm.insert(repositories).values({
-        id: "local", nodeId: "stable", name: "test", fullName: "alpha/test", owner: "alpha",
-        visibility: "private", webUrl: "https://github.com/alpha/test", archived: false, fork: false,
-        defaultBranch: "main", githubCreatedAt: "2025-01-01",
-      }).run();
       old.client.exec(`
+        INSERT INTO repository (id, node_id, name, full_name, owner, visibility, web_url, archived, fork, default_branch, github_created_at)
+        VALUES ('local', 'stable', 'test', 'alpha/test', 'alpha', 'private', 'https://github.com/alpha/test', 0, 0, 'main', '2025-01-01');
         INSERT INTO repository_sync (repository_id, status, message, attempted_at, completed_at, commit_state)
         VALUES ('local', 'failed', 'Review needed. GitHub could not confirm access or availability with any linked credential.',
           '2026-12-01T10:00:00Z', '2026-11-30T10:00:00Z', 'stale');

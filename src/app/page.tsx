@@ -39,7 +39,12 @@ function RepositoryList({ entries }: { entries: CatalogueEntry[] }) {
               <div className="flex items-center gap-1">
                 <FavoriteToggle id={entry.id} name={entry.fullName} favorite={entry.favorite} />
                 <Link href={`/repositories/${encodeURIComponent(entry.id)}`}>{entry.fullName}</Link>
+                {entry.archived && <Badge variant="outline">Archived</Badge>}
               </div>
+              {entry.fork && <div className="table-tags">
+                <Badge variant="secondary">Forked</Badge>
+                {entry.forkParent && <> from <a href={entry.forkParent.webUrl} target="_blank" rel="noopener noreferrer">{entry.forkParent.fullName}</a></>}
+              </div>}
               {entry.personalTags.length > 0 && <span className="table-tags">{entry.personalTags.join(", ")}</span>}
             </th>
             <TableCell role="cell"><span className="mobile-field" aria-hidden="true">Stack</span>{entry.primary}{entry.tags.length > 0 && <span className="table-tags">{entry.tags.join(", ")}</span>}</TableCell>
@@ -158,7 +163,7 @@ export default async function CataloguePage({ searchParams }: {
           <form key={JSON.stringify(filters)} action="/" method="get" className="catalogue-filters" aria-label="Filter repositories">
             {filters.attention && <input type="hidden" name="view" value="attention" />}
             <FieldGroup className="filter-fields">
-            <Field className="search-field"><label htmlFor="catalogue-search">Search</label><Input id="catalogue-search" name="search" defaultValue={filters.search} placeholder="Repository, stack, tag, or note" maxLength={256} aria-keyshortcuts="/" /></Field>
+            <Field className="search-field"><label htmlFor="catalogue-search">Search</label><Input id="catalogue-search" name="search" defaultValue={filters.search} placeholder="Repository, fork source, stack, tag, or note" maxLength={256} aria-keyshortcuts="/" /></Field>
             <label>Account <NativeSelect name="account" defaultValue={filters.account}><option value="">All accounts</option>
               {[...accounts].sort((a, b) => a[1].localeCompare(b[1])).map(([id, login]) => <option key={id} value={id}>{login}</option>)}
             </NativeSelect></label>
@@ -193,6 +198,7 @@ export default async function CataloguePage({ searchParams }: {
             <div className="filter-actions"><div className="inline-actions">
               <label className="inline-label"><input name="group" type="checkbox" value="true" defaultChecked={filters.group} /> Group by primary stack</label>
               <label className="inline-label"><input name="favorites" type="checkbox" value="true" defaultChecked={filters.favorites} /> Favorites only</label>
+              <label className="inline-label"><input name="forked" type="checkbox" value="true" defaultChecked={filters.forked} /> Forks only</label>
               <label className="inline-label"><input name="compact" type="checkbox" value="true" defaultChecked={filters.compact} /> Compact rows</label>
             </div>
               <div className="inline-actions"><Link href={viewHref} data-slot="button" className={buttonVariants({ variant: "ghost" })}>Clear</Link><Button type="submit"><Search data-icon="inline-start" />Apply</Button></div>

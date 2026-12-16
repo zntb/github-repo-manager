@@ -3,6 +3,11 @@ export interface RepositoryLocator {
   name: string;
 }
 
+export interface ForkParent {
+  fullName: string;
+  webUrl: string;
+}
+
 export interface RemoteRepository extends RepositoryLocator {
   nodeId: string;
   fullName: string;
@@ -11,6 +16,7 @@ export interface RemoteRepository extends RepositoryLocator {
   webUrl: string;
   archived: boolean;
   fork: boolean;
+  forkParent?: ForkParent | null;
   defaultBranch: string;
   githubCreatedAt: string;
   githubUpdatedAt: string | null;

@@ -64,8 +64,20 @@ test("pins favorites while keeping sort order and filters on personal tags indep
   expect(ids({ stack: "follow-up" })).toEqual([]);
 });
 
+test("filters and searches forks by their source repository", () => {
+  const rows = [
+    entry("fork", { fork: true, forkParent: { fullName: "upstream/original", webUrl: "https://github.com/upstream/original" } }),
+    entry("plain"),
+  ];
+  const ids = (params: Parameters<typeof readFilters>[0]) => filterCatalogue(rows, readFilters(params)).map(row => row.id);
+  expect(ids({ forked: "true" })).toEqual(["fork"]);
+  expect(ids({ search: "UPSTREAM" })).toEqual(["fork"]);
+  expect(ids({ search: "original", forked: "true" })).toEqual(["fork"]);
+  expect(ids({ forked: "true", search: "plain" })).toEqual([]);
+});
+
 test("saved filters round-trip through a bookmark and page bounds are stable", () => {
-  const filters = readFilters({ search: "a & b", tag: "Client Work", favorites: "true", view: "attention",
+      const filters = readFilters({ search: "a & b", tag: "Client Work", favorites: "true", forked: "true", view: "attention",
     group: "true", compact: "true", direction: "desc", sort: "modified", page: "4", report: "5" });
   const query = catalogueQuery(filters);
   const href = catalogueHref(query, 2, 3);

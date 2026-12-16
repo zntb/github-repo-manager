@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import type { RemoteRepository, RepositoryLocator } from "../../lib/repository";
+import type { ForkParent, RemoteRepository, RepositoryLocator } from "../../lib/repository";
 import type { CommitSnapshot, GitHubErrorCode } from "../../lib/sync";
 import { allowedContents, evidenceLimit } from "./stack-paths";
 
@@ -116,6 +116,19 @@ export function githubDate(value: unknown): string | null {
   return new Date(value).toISOString();
 }
 
+function readForkParent(row: Record<string, unknown>, fork: boolean): ForkParent | null {
+  if (!fork || row.parent === null || row.parent === undefined) return null;
+  const parent = object(row.parent);
+  const fullName = nonEmpty(parent.full_name);
+  const webUrl = nonEmpty(parent.html_url, 500);
+  const link = repositoryLocator(webUrl);
+  if (!webUrl.startsWith("https://") || !link ||
+    `${link.owner}/${link.name}`.toLowerCase() !== fullName.toLowerCase()) {
+    throw new GitHubFailure("invalid-response");
+  }
+  return { fullName, webUrl };
+}
+
 function readRepository(data: unknown): RemoteRepository {
   const row = object(data);
   const owner = nonEmpty(object(row.owner).login, 100);
@@ -134,6 +147,7 @@ function readRepository(data: unknown): RemoteRepository {
   return {
     nodeId: nonEmpty(row.node_id), owner, name, fullName, webUrl,
     description: optionalText(row.description, 4096), visibility: row.visibility, archived: row.archived, fork: row.fork,
+    forkParent: readForkParent(row, row.fork),
     defaultBranch: nonEmpty(row.default_branch, 1024),
     githubCreatedAt: created, githubUpdatedAt: githubDate(row.updated_at), githubPushedAt: githubDate(row.pushed_at),
   };
@@ -160,7 +174,9 @@ function repositoryCacheData(repo: RemoteRepository) {
   return {
     node_id: repo.nodeId, name: repo.name, full_name: repo.fullName, owner: { login: repo.owner },
     html_url: repo.webUrl, description: repo.description, visibility: repo.visibility,
-    archived: repo.archived, fork: repo.fork, default_branch: repo.defaultBranch,
+    archived: repo.archived, fork: repo.fork,
+    parent: repo.forkParent ? { full_name: repo.forkParent.fullName, html_url: repo.forkParent.webUrl } : null,
+    default_branch: repo.defaultBranch,
     created_at: repo.githubCreatedAt, updated_at: repo.githubUpdatedAt, pushed_at: repo.githubPushedAt,
   };
 }

@@ -45,7 +45,8 @@ function stageScore(result: StagedRead) {
 function sameRepository(a: RemoteRepository, b: RemoteRepository) {
   return a.nodeId === b.nodeId && a.owner === b.owner && a.name === b.name && a.fullName === b.fullName &&
     a.webUrl === b.webUrl && a.description === b.description && a.visibility === b.visibility &&
-    a.archived === b.archived && a.fork === b.fork && a.defaultBranch === b.defaultBranch &&
+    a.archived === b.archived && a.fork === b.fork && a.forkParent?.fullName === b.forkParent?.fullName &&
+    a.forkParent?.webUrl === b.forkParent?.webUrl && a.defaultBranch === b.defaultBranch &&
     a.githubCreatedAt === b.githubCreatedAt && a.githubUpdatedAt === b.githubUpdatedAt &&
     a.githubPushedAt === b.githubPushedAt;
 }

@@ -48,6 +48,7 @@ export interface CatalogueFilters {
   stack: string;
   personalTag: string;
   favorites: boolean;
+  forked: boolean;
   sync: keyof typeof catalogueSyncLabels | "";
   access: keyof typeof catalogueAccessLabels | "";
   freshness: keyof typeof freshnessLabels | "";
@@ -73,6 +74,7 @@ export function readFilters(input: Record<string, string | string[] | undefined>
     stack: value("stack"),
     personalTag: normalizePersonalTag(value("tag")) ?? "",
     favorites: value("favorites") === "true",
+    forked: value("forked") === "true",
     sync: option("sync", catalogueSyncLabels),
     access: option("access", catalogueAccessLabels),
     freshness: option("freshness", freshnessLabels),
@@ -102,6 +104,7 @@ export function catalogueQuery(filters: CatalogueFilters) {
   for (const [name, value] of Object.entries(fields)) if (value) params.set(name, value);
   if (filters.attention) params.set("view", "attention");
   if (filters.favorites) params.set("favorites", "true");
+  if (filters.forked) params.set("forked", "true");
   if (filters.sort !== "name") params.set("sort", filters.sort);
   if (filters.direction === "desc") params.set("direction", "desc");
   if (filters.group) params.set("group", "true");
@@ -134,13 +137,14 @@ export function filterCatalogue(entries: CatalogueEntry[], filters: CatalogueFil
     (!filters.stack || entry.primary === filters.stack || entry.tags.includes(filters.stack)) &&
     (!filters.personalTag || entry.personalTags.includes(filters.personalTag)) &&
     (!filters.favorites || entry.favorite) &&
+    (!filters.forked || entry.fork) &&
     (!filters.sync || entry.syncStatus === filters.sync) &&
     (!filters.access || entry.access === filters.access) &&
     (!filters.freshness || freshness(entry.lastCompleteSyncAt, now) === filters.freshness) &&
     (!filters.attention || (entry.access !== "local" &&
       (entry.access === "review" || entry.syncStatus === "partial" || entry.syncStatus === "failed" || entry.syncStatus === "deferred"))) &&
-    (!search || [entry.fullName, entry.description ?? "", entry.primary, ...entry.tags, ...entry.personalTags,
-      entry.noteText ?? ""].some(value => value.toLowerCase().includes(search)))
+    (!search || [entry.fullName, entry.description ?? "", entry.forkParent?.fullName ?? "", entry.primary, ...entry.tags,
+      ...entry.personalTags, entry.noteText ?? ""].some(value => value.toLowerCase().includes(search)))
   )).sort((a, b) => {
     if (a.favorite !== b.favorite) return a.favorite ? -1 : 1;
     const field = fields[filters.sort];

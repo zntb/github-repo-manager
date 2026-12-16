@@ -170,6 +170,9 @@ export default function ImportPage() {
                       })} /> {entry.fullName}
                   </label>
                   <Badge variant="outline">{entry.visibility}</Badge>
+                  {entry.archived && <Badge variant="outline">Archived</Badge>}
+                  {entry.fork && <Badge variant="secondary">Forked</Badge>}
+                  {entry.fork && entry.forkParent && <span className="table-tags">Forked from {entry.forkParent.fullName}</span>}
                   {(entry.imported || imported.has(entry.nodeId)) && <Badge variant="secondary">Already imported</Badge>}
                 </li>
               ))}

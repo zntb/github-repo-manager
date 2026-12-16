@@ -1,7 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { blob, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
-import type { RemoteRepository } from "../../lib/repository";
+import type { ForkParent, RemoteRepository } from "../../lib/repository";
 import type { Detection, PrimaryStack, StackEvidence, StackTag } from "../../lib/stack";
 import type { BulkItemResult, BulkMode, BulkPauseReason, BulkPhase, BulkStatus, CommitState, SyncFailureCode, SyncStatus } from "../../lib/sync";
 
@@ -60,6 +60,7 @@ export const repositories = sqliteTable("repository", {
   webUrl: text("web_url").notNull(),
   archived: integer({ mode: "boolean" }).notNull(),
   fork: integer({ mode: "boolean" }).notNull(),
+  forkParent: text("fork_parent", { mode: "json" }).$type<ForkParent | null>(),
   defaultBranch: text("default_branch").notNull(),
   githubCreatedAt: text("github_created_at").notNull(),
   githubUpdatedAt: text("github_updated_at"),
