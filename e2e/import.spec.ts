@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import { fixtureCredential, fixtureImport, fixturePassphrase, fixturePost, githubState } from "./data";
 import { test } from "./setup";
 
 test("previews pages, imports selections and reimports a renamed repository under another credential", async ({ app, page }) => {
@@ -53,4 +54,51 @@ test("previews pages, imports selections and reimports a renamed repository unde
   await expect(page.getByText("alpha/extra")).toBeVisible();
   await expect(page.getByText("alpha/core")).toHaveCount(0);
   await expect(page.getByText("alpha/hidden")).toHaveCount(0);
+});
+
+test("previews and displays forked and archived repositories with the fork source and filters", async ({ app, page }) => {
+  await fixturePost(page.request, app.origin, "/api/vault", { action: "create", passphrase: fixturePassphrase });
+  const credential = await fixtureCredential(page.request, app.origin);
+  await githubState(app.path, { fork: "alpha/core", archived: "alpha/core" });
+  await page.goto(`${app.origin}/import`);
+  await expect(page.getByLabel("Credential", { exact: true })).not.toHaveValue("");
+  await page.getByRole("button", { name: "Discover repositories" }).click();
+  const preview = page.getByRole("region", { name: "Repository preview" });
+  const corePreview = preview.getByRole("listitem").filter({ hasText: "alpha/core" });
+  await expect(corePreview.getByText("Archived", { exact: true })).toBeVisible();
+  await expect(corePreview.getByText("Forked", { exact: true })).toBeVisible();
+  await expect(corePreview).toContainText("Forked from upstream/original");
+  await corePreview.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Import selected" }).click();
+  await expect(page.getByText("1 selected repository saved.")).toBeVisible();
+  await fixtureImport(page.request, app.origin, credential, "alpha/extra", "node-extra");
+
+  await page.goto(app.origin);
+  const catalogue = page.getByRole("table", { name: "Repositories" });
+  const row = catalogue.getByRole("row").filter({ hasText: "alpha/core" });
+  await expect(row.getByText("Archived", { exact: true })).toBeVisible();
+  await expect(row.getByText("Forked", { exact: true })).toBeVisible();
+  const source = row.getByRole("link", { name: "upstream/original" });
+  await expect(source).toHaveAttribute("href", "https://github.com/upstream/original");
+  const catalogueLink = (name: string) => catalogue.getByRole("link", { name, exact: true });
+  await expect(catalogueLink("alpha/extra")).toBeVisible();
+  const filters = page.getByRole("form", { name: "Filter repositories" });
+  await filters.getByLabel("Forks only").check();
+  await filters.getByRole("button", { name: "Apply" }).click();
+  await expect(catalogueLink("alpha/core")).toBeVisible();
+  await expect(catalogueLink("alpha/extra")).toHaveCount(0);
+  await filters.getByRole("link", { name: "Clear" }).click();
+  await expect(catalogueLink("alpha/extra")).toBeVisible();
+  await filters.getByLabel("Search", { exact: true }).fill("upstream");
+  await filters.getByRole("button", { name: "Apply" }).click();
+  await expect(catalogueLink("alpha/core")).toBeVisible();
+  await expect(catalogueLink("alpha/extra")).toHaveCount(0);
+  await filters.getByRole("link", { name: "Clear" }).click();
+  await expect(catalogueLink("alpha/extra")).toBeVisible();
+  await catalogueLink("alpha/core").click();
+  const overview = page.getByRole("region", { name: "Overview" });
+  await expect(overview.getByText("Archived", { exact: true })).toBeVisible();
+  await expect(overview.getByText("Forked from")).toBeVisible();
+  await expect(overview.getByRole("link", { name: "upstream/original" }))
+    .toHaveAttribute("href", "https://github.com/upstream/original");
 });

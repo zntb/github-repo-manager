@@ -127,6 +127,25 @@ test("discovers all connected accounts from an empty catalogue and flags unavail
   await expect(catalogue.getByRole("rowheader")).toHaveText(["alpha/extra"]);
 });
 
+test("fast connections sync skips unchanged work while thorough sync refreshes it", async ({ app, page }) => {
+  await fixturePost(page.request, app.origin, "/api/vault", { action: "create", passphrase: fixturePassphrase });
+  const credential = await fixtureCredential(page.request, app.origin);
+  await fixtureImport(page.request, app.origin, credential);
+  await page.goto(app.origin);
+  const bulk = page.getByRole("region", { name: "Bulk sync" });
+  const row = bulk.getByRole("listitem").filter({ hasText: "alpha/core" });
+  const fast = bulk.getByRole("button", { name: "Discover and sync all connections", exact: true });
+  await fast.click();
+  await expect(row).toContainText("Repository refreshed.");
+  await fast.click();
+  await expect(row).toContainText("No changes since the last sync.");
+  const request = page.waitForRequest(item => item.url().endsWith("/api/sync") && item.method() === "POST");
+  await bulk.getByRole("button", { name: "Discover and thoroughly sync all connections" }).click();
+  expect((await request).postDataJSON()).toEqual({ action: "connections-full" });
+  await expect(row).toContainText("Repository refreshed.");
+  await expect(bulk.getByRole("status")).toContainText("3 of 3 repositories synced successfully.");
+});
+
 test("shows sync recovery actions and retries only visible incomplete repositories", async ({ app, page }) => {
   await fixturePost(page.request, app.origin, "/api/vault", { action: "create", passphrase: fixturePassphrase });
   const alpha = await fixtureCredential(page.request, app.origin);

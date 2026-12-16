@@ -15,6 +15,7 @@
     { "idx": 10, "version": "6", "when": 1796100000010, "tag": "0010_catalogue_organization", "breakpoints": true },
     { "idx": 11, "version": "6", "when": 1796100000011, "tag": "0011_managed_backups", "breakpoints": true },
     { "idx": 12, "version": "6", "when": 1796100000012, "tag": "0012_sync_metadata", "breakpoints": true },
-    { "idx": 13, "version": "6", "when": 1796100000013, "tag": "0013_fork_parent", "breakpoints": true }
+    { "idx": 13, "version": "6", "when": 1796100000013, "tag": "0013_fork_parent", "breakpoints": true },
+    { "idx": 14, "version": "6", "when": 1796100000014, "tag": "0014_bulk_thorough_sync", "breakpoints": true }
   ]
 }

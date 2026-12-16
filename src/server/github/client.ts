@@ -116,8 +116,13 @@ export function githubDate(value: unknown): string | null {
   return new Date(value).toISOString();
 }
 
-function readForkParent(row: Record<string, unknown>, fork: boolean): ForkParent | null {
-  if (!fork || row.parent === null || row.parent === undefined) return null;
+function readForkParent(row: Record<string, unknown>, fork: boolean, requireParent = false): ForkParent | null {
+  if (!fork) return null;
+  if (row.parent === undefined) {
+    if (requireParent) throw new GitHubFailure("invalid-response");
+    return null;
+  }
+  if (row.parent === null) return null;
   const parent = object(row.parent);
   const fullName = nonEmpty(parent.full_name);
   const webUrl = nonEmpty(parent.html_url, 500);
@@ -129,7 +134,7 @@ function readForkParent(row: Record<string, unknown>, fork: boolean): ForkParent
   return { fullName, webUrl };
 }
 
-function readRepository(data: unknown): RemoteRepository {
+function readRepository(data: unknown, requireForkParent = false): RemoteRepository {
   const row = object(data);
   const owner = nonEmpty(object(row.owner).login, 100);
   const name = nonEmpty(row.name, 100);
@@ -147,7 +152,7 @@ function readRepository(data: unknown): RemoteRepository {
   return {
     nodeId: nonEmpty(row.node_id), owner, name, fullName, webUrl,
     description: optionalText(row.description, 4096), visibility: row.visibility, archived: row.archived, fork: row.fork,
-    forkParent: readForkParent(row, row.fork),
+    forkParent: readForkParent(row, row.fork, requireForkParent),
     defaultBranch: nonEmpty(row.default_branch, 1024),
     githubCreatedAt: created, githubUpdatedAt: githubDate(row.updated_at), githubPushedAt: githubDate(row.pushed_at),
   };
@@ -282,7 +287,7 @@ export class GitHubClient {
       }
       next = linkedPage;
     }
-    return { repositories: result.data.map(readRepository), next };
+    return { repositories: result.data.map(value => readRepository(value)), next };
   }
 
   async repository(token: Token, locator: RepositoryLocator, cache?: SnapshotCache) {
@@ -292,7 +297,8 @@ export class GitHubClient {
     const permitted = (target: URL) => !target.search && (target.pathname === path ||
       /^\/repositories\/\d+$/.test(target.pathname) ||
       /^\/repos\/[a-z\d-]+\/[a-z\d._-]+$/i.test(target.pathname));
-    return this.conditional(token, new URL(path, api), permitted, readRepository, repositoryCacheData, cache);
+    return this.conditional(token, new URL(path, api), permitted, readRepository, repositoryCacheData, cache,
+      data => readRepository(data, true));
   }
 
   async latestCommit(token: Token, repository: RemoteRepository, cache?: SnapshotCache): Promise<CommitSnapshot | null> {
@@ -358,13 +364,13 @@ export class GitHubClient {
   }
 
   private async conditional<T>(token: Token, url: URL, allowed: Allowed, decode: (data: unknown) => T,
-    project: (data: T) => unknown, cache?: SnapshotCache) {
+    project: (data: T) => unknown, cache?: SnapshotCache, decodeCached: (data: unknown) => T = decode) {
     const endpoint = url.pathname;
     const representation = `${apiVersion}|${accept}|${url.search}`;
     const prior = cache?.read(endpoint, representation);
     let reusable: { data: T; etag: string } | undefined;
     if (prior && /^(?:W\/)?"[^"\r\n]{1,250}"$/.test(prior.etag)) {
-      try { reusable = { data: decode(prior.snapshot), etag: prior.etag }; }
+      try { reusable = { data: decodeCached(prior.snapshot), etag: prior.etag }; }
       catch { /* An unreadable snapshot is fetched again in full. */ }
     }
     let response = await this.get(token, url, allowed, reusable?.etag);

@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
 import type { CatalogueEntry } from "../src/lib/catalogue";
-import { catalogueCsv, catalogueExportRows, csvCell } from "../src/server/catalogue-export";
+import { openDatabase } from "../src/server/db";
+import { notes, repositories } from "../src/server/db/schema";
+import { catalogueCsv, catalogueExportRows, catalogueNoteCounts, csvCell } from "../src/server/catalogue-export";
 
 const entry: CatalogueEntry = {
   id: "local", nodeId: "stable", name: "core", fullName: "alpha/core", owner: "alpha",
@@ -23,6 +25,27 @@ test("export rows carry the catalogue fields without secrets", () => {
     modifiedOnGitHub: "2026-12-08T09:00:00.000Z", notes: "3",
   }]);
   expect(Object.keys(rows[0])).not.toContain("description");
+});
+
+test("counts notes per repository and uses zero for rows without notes", () => {
+  const { client, orm } = openDatabase(":memory:");
+  try {
+    for (const id of ["local", "other"]) {
+      orm.insert(repositories).values({
+        id, nodeId: `node-${id}`, name: id, fullName: `alpha/${id}`, owner: "alpha", visibility: "private",
+        webUrl: `https://github.com/alpha/${id}`, archived: false, fork: false, defaultBranch: "main",
+        githubCreatedAt: "2025-01-01",
+      }).run();
+    }
+    for (const [id, repositoryId] of [["one", "local"], ["two", "local"]] as const) {
+      orm.insert(notes).values({ id, repositoryId, title: id, body: "Body", createdAt: "2026-01-01", updatedAt: "2026-01-01" }).run();
+    }
+    const counts = catalogueNoteCounts(orm);
+    expect(counts.get("local")).toBe(2);
+    expect(counts.get("other")).toBeUndefined();
+    const rows = catalogueExportRows([entry, { ...entry, id: "other", fullName: "alpha/other" }], counts);
+    expect(rows.map(row => row.notes)).toEqual(["2", "0"]);
+  } finally { client.close(); }
 });
 
 test("csv output quotes separators and blocks leading formulas", () => {

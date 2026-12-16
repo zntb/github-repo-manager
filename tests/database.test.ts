@@ -105,6 +105,36 @@ test("upgrades existing review and vault deferrals to structured failure codes",
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
+test("upgrades bulk sync modes and keeps existing run items", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "repo-manager-bulk-migration-"));
+  const path = join(directory, "fixture.sqlite3");
+  const historical = join(directory, "migrations");
+  try {
+    await makeHistoricalMigrations(historical, 14);
+    const old = openDatabase(path, historical);
+    try {
+      old.client.exec(`
+        INSERT INTO bulk_sync_run (id, mode, status, phase)
+        VALUES ('run', 'connections', 'cancelled', 'repositories');
+        INSERT INTO bulk_sync_item (run_id, kind, target_id, label, position)
+        VALUES ('run', 'repository', 'local', 'alpha/test', 0);
+      `);
+    } finally { old.client.close(); }
+    const current = openDatabase(path);
+    try {
+      expect(current.client.prepare("SELECT sql FROM sqlite_master WHERE name = 'bulk_sync_run'").pluck().get())
+        .toContain("'connections-full'");
+      expect(current.client.prepare("SELECT mode FROM bulk_sync_run WHERE id = 'run'").pluck().get()).toBe("connections");
+      expect(current.client.prepare("SELECT target_id FROM bulk_sync_item WHERE run_id = 'run'").pluck().get()).toBe("local");
+      current.client.exec("DELETE FROM bulk_sync_run WHERE id = 'run'");
+      expect(() => current.client.exec(`
+        INSERT INTO bulk_sync_run (id, mode, status, phase)
+        VALUES ('full', 'connections-full', 'running', 'discovery');
+      `)).not.toThrow();
+    } finally { current.client.close(); }
+  } finally { rmSync(directory, { recursive: true, force: true }); }
+});
+
 test("rolls back a failed migration and retains the existing catalogue", async () => {
   const directory = mkdtempSync(join(tmpdir(), "repo-manager-migration-failure-"));
   const path = join(directory, "fixture.sqlite3");

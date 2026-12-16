@@ -61,7 +61,8 @@ export async function readSnapshots(client: SnapshotClient, token: Token, initia
     return next;
   }
   try {
-    metadata = freshMetadata?.nodeId === initial.nodeId ? freshMetadata : await fetchMetadata();
+    const listed = freshMetadata?.nodeId === initial.nodeId ? freshMetadata : undefined;
+    metadata = listed && (!listed.fork || listed.forkParent) ? listed : await fetchMetadata();
     if (previous && sameRepository(metadata, previous.repository)) {
       return { metadata, commit: previous.commit, unchanged: true };
     }
@@ -167,10 +168,10 @@ function writeSnapshots(db: AppDatabase, initial: RemoteRepository & { id: strin
 
 const alternate = new Set(["auth", "permission", "unavailable", "rate-limit"]);
 
-function cacheFor(db: AppDatabase, repositoryId: string, credentialId: string, revision: number) {
+function cacheFor(db: AppDatabase, repositoryId: string, credentialId: string, revision: number, ignore = false) {
   const validation: SnapshotValidator[] = [];
   const cache: SnapshotCache = {
-    read: (endpoint, representation) => db.select().from(validators).where(and(
+    read: (endpoint, representation) => ignore ? undefined : db.select().from(validators).where(and(
       eq(validators.repositoryId, repositoryId), eq(validators.credentialId, credentialId),
       eq(validators.credentialRevision, revision), eq(validators.endpoint, endpoint),
       eq(validators.representation, representation),
@@ -181,13 +182,13 @@ function cacheFor(db: AppDatabase, repositoryId: string, credentialId: string, r
 }
 
 async function runSync(db: AppDatabase, repositoryId: string, key: () => Buffer, client: SnapshotClient,
-  checkpoints: Set<SyncCheckpoint>, fresh?: Map<string, RemoteRepository>) {
+  checkpoints: Set<SyncCheckpoint>, fresh?: Map<string, RemoteRepository>, thorough = false) {
   const attemptedAt = new Date().toISOString();
   const initial = requireRepository(db, repositoryId);
   const previous = db.select().from(detections).where(eq(detections.repositoryId, repositoryId)).get();
   const existing = db.select().from(syncRecords).where(eq(syncRecords.repositoryId, repositoryId)).get();
   let baseline: { repository: RemoteRepository; commit: CommitSnapshot | null } | undefined;
-  if (existing?.status === "complete" && existing.syncedMetadata) {
+  if (!thorough && existing?.status === "complete" && existing.syncedMetadata) {
     if (existing.commitState === "current" && existing.commitSha && existing.commitSubject !== null &&
       existing.commitUrl && previous && reusableDetection(previous, existing.commitSha)) {
       baseline = { repository: existing.syncedMetadata, commit: { sha: existing.commitSha,
@@ -206,7 +207,7 @@ async function runSync(db: AppDatabase, repositoryId: string, key: () => Buffer,
   let best: Observation | undefined;
   for (const credential of linked) {
     const dataKey = key();
-    const { cache, validation } = cacheFor(db, repositoryId, credential.id, credential.revision);
+    const { cache, validation } = cacheFor(db, repositoryId, credential.id, credential.revision, thorough);
     if (credential.rateLimitedUntil && credential.rateLimitedUntil > Date.now()) {
       const observation = { id: credential.id, revision: credential.revision, validation,
         result: { error: new GitHubFailure("rate-limit", undefined, credential.rateLimitedUntil) } };
@@ -223,10 +224,10 @@ async function runSync(db: AppDatabase, repositoryId: string, key: () => Buffer,
     let result: StagedRead;
     try {
       result = token === undefined ? { error: new GitHubFailure("auth") } :
-        await readSnapshots(client, token, initial, cache, baseline, fresh?.get(credential.id));
+        await readSnapshots(client, token, initial, cache, baseline, thorough ? undefined : fresh?.get(credential.id));
       if (result.commit === null) result.detection = emptyDetection(new Date().toISOString());
       if (token !== undefined && result.commit && result.metadata && client.contents && client.languages &&
-        !reusableDetection(previous, result.commit.sha)) {
+        (thorough || !reusableDetection(previous, result.commit.sha))) {
         const scan = await scanStack({ contents: client.contents.bind(client), languages: client.languages.bind(client) },
           token, result.metadata, result.commit.sha);
         result.detection = scan.detection;
@@ -252,7 +253,7 @@ const state = globalThis as typeof globalThis & {
 const work = state.repositoryManagerSyncs ??= new WeakMap();
 
 export function syncRepository(db: AppDatabase, id: string, key: () => Buffer, client: SnapshotClient = github,
-  checkpoint?: SyncCheckpoint, fresh?: Map<string, RemoteRepository>) {
+  checkpoint?: SyncCheckpoint, fresh?: Map<string, RemoteRepository>, thorough = false) {
   let jobs = work.get(db);
   if (!jobs) { jobs = new Map(); work.set(db, jobs); }
   const current = jobs.get(id);
@@ -261,7 +262,7 @@ export function syncRepository(db: AppDatabase, id: string, key: () => Buffer, c
     return current.promise;
   }
   const checkpoints = new Set(checkpoint ? [checkpoint] : []);
-  const job = runSync(db, id, key, client, checkpoints, fresh);
+  const job = runSync(db, id, key, client, checkpoints, fresh, thorough);
   jobs.set(id, { promise: job, checkpoints });
   const release = () => jobs.delete(id);
   void job.then(release, release);

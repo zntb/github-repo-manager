@@ -122,7 +122,7 @@ export function startBulk(db: AppDatabase, mode: BulkMode, requested?: string[] 
       throw new RequestError(409, "A bulk sync already has unfinished work.");
     }
     tx.delete(bulkRuns).run();
-    const discovering = mode === "connections";
+    const discovering = mode === "connections" || mode === "connections-full";
     const targets = discovering ? tx.select({ id: credentials.id, label: credentials.label, owner: credentials.resourceOwner })
       .from(credentials).orderBy(credentials.resourceOwner, credentials.label, credentials.id).all()
       .map(connection => ({ id: connection.id, label: `${connection.label} (${connection.owner})` }))
@@ -196,7 +196,7 @@ function nextItem(db: AppDatabase, id: string) {
     }
     const repository = pending("repository");
     if (repository) return { run, item: repository };
-    if (run.mode === "linked" || run.mode === "connections") {
+    if (run.mode === "linked" || run.mode === "connections" || run.mode === "connections-full") {
       tx.delete(bulkResults).where(notInArray(bulkResults.repositoryId, tx.select({ id: bulkItems.targetId })
         .from(bulkItems).where(and(eq(bulkItems.runId, id), eq(bulkItems.kind, "repository"))))).run();
     }
@@ -284,7 +284,8 @@ export async function processBulk(db: AppDatabase, id: string, key: () => Buffer
   };
   try {
     const initial = db.select().from(bulkRuns).where(eq(bulkRuns.id, id)).get();
-    if (initial?.status === "running" && initial.runnerPid === process.pid && initial.phase === "repositories") {
+    if (initial?.status === "running" && initial.runnerPid === process.pid && initial.phase === "repositories" &&
+      initial.mode !== "connections-full") {
       await prefetchFreshMetadata(db, id, key, freshByRepository);
     }
     for (let next = nextItem(db, id); next; next = nextItem(db, id)) {
@@ -302,7 +303,8 @@ export async function processBulk(db: AppDatabase, id: string, key: () => Buffer
           }
           const outcome = await syncRepository(db, item.targetId, key, undefined,
             (tx, result) => checkpoint(tx, { kind: "repository", outcome: result }),
-            freshByRepository.get(item.targetId));
+            run.mode === "connections-full" ? undefined : freshByRepository.get(item.targetId),
+            run.mode === "connections-full");
           // A coalesced sync may already have committed before it was joined.
           if (!db.select({ result: bulkItems.result }).from(bulkItems).where(itemKey(item)).get()?.result) {
             db.transaction((tx) => checkpoint(tx, { kind: "repository", outcome }));

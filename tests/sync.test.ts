@@ -159,6 +159,36 @@ test("skips commit and stack reads when the repository metadata matches the last
   } finally { client.close(); }
 });
 
+test("thorough sync bypasses caches and scans unchanged repositories again", async () => {
+  const { orm, client, key } = seed();
+  try {
+    const metadata = { ...initial, githubUpdatedAt: "2026-01-01T00:00:00Z" };
+    let metadataCalls = 0;
+    let commitCalls = 0;
+    let scans = 0;
+    const remote = {
+      repository: async () => { metadataCalls++; return metadata; },
+      latestCommit: async () => { commitCalls++; return commit; },
+      contents: async () => { scans++; return []; },
+      languages: async () => [],
+    };
+    expect((await syncRepository(orm, "local", key, remote)).status).toBe("complete");
+    const before = { metadataCalls, commitCalls, scans };
+    expect(await syncRepository(orm, "local", key, remote, undefined,
+      new Map([["preferred", metadata]]))).toMatchObject({
+      status: "complete", message: "No changes since the last sync.",
+    });
+    expect({ metadataCalls, commitCalls, scans }).toEqual(before);
+    expect(await syncRepository(orm, "local", key, remote, undefined,
+      new Map([["preferred", metadata]]), true)).toMatchObject({
+      status: "complete", message: "Repository refreshed.",
+    });
+    expect(metadataCalls).toBe(before.metadataCalls + 1);
+    expect(commitCalls).toBe(before.commitCalls + 1);
+    expect(scans).toBeGreaterThan(before.scans);
+  } finally { client.close(); }
+});
+
 test("uses fresh listed metadata without repository requests and skips unchanged commits", async () => {
   const { orm, client, key } = seed();
   try {
@@ -185,6 +215,51 @@ test("uses fresh listed metadata without repository requests and skips unchanged
     await syncRepository(orm, "local", key, remote, undefined, new Map([["preferred", changed]]));
     expect(metadataCalls).toBe(0);
     expect(commitCalls).toBe(2);
+  } finally { client.close(); }
+});
+
+test("fetches full metadata when a listed fork has no parent source", async () => {
+  const { orm, client, key } = seed();
+  try {
+    const parent = { fullName: "upstream/original", webUrl: "https://github.com/upstream/original" };
+    const fork: RemoteRepository = { ...initial, fork: true, forkParent: parent };
+    let metadataCalls = 0;
+    const listed: RemoteRepository = { ...fork, forkParent: null };
+    const remote = {
+      repository: async () => { metadataCalls++; return fork; },
+      latestCommit: async () => commit,
+      contents: async () => [], languages: async () => [],
+    };
+    expect((await syncRepository(orm, "local", key, remote, undefined,
+      new Map([["preferred", listed]]))).status).toBe("complete");
+    expect(metadataCalls).toBe(1);
+    expect(orm.select().from(repositories).get()).toMatchObject({ fork: true, forkParent: parent });
+    expect(orm.select().from(syncRecords).get()?.syncedMetadata).toMatchObject({ forkParent: parent });
+  } finally { client.close(); }
+});
+
+test("updates the stored fork source when the parent changes or the fork status clears", async () => {
+  const { orm, client, key } = seed();
+  try {
+    const oldParent = { fullName: "upstream/original", webUrl: "https://github.com/upstream/original" };
+    const newParent = { fullName: "new-upstream/moved", webUrl: "https://github.com/new-upstream/moved" };
+    let metadata: RemoteRepository = { ...initial, fork: true, forkParent: oldParent };
+    const remote = {
+      repository: async () => metadata,
+      latestCommit: async () => commit,
+      contents: async () => [], languages: async () => [],
+    };
+    expect((await syncRepository(orm, "local", key, remote)).status).toBe("complete");
+    expect(orm.select().from(repositories).get()).toMatchObject({ fork: true, forkParent: oldParent });
+    metadata = { ...metadata, forkParent: newParent };
+    expect(await syncRepository(orm, "local", key, remote)).toMatchObject({
+      status: "complete", message: "Repository refreshed.",
+    });
+    expect(orm.select().from(repositories).get()).toMatchObject({ fork: true, forkParent: newParent });
+    expect(orm.select().from(syncRecords).get()?.syncedMetadata).toMatchObject({ forkParent: newParent });
+    metadata = { ...metadata, fork: false, forkParent: null };
+    expect((await syncRepository(orm, "local", key, remote)).status).toBe("complete");
+    expect(orm.select().from(repositories).get()).toMatchObject({ fork: false, forkParent: null });
   } finally { client.close(); }
 });
 
@@ -260,6 +335,66 @@ test("skips unchanged bulk repositories with no repository requests after one li
     expect(orm.select().from(bulkResults).all()).toHaveLength(5);
     expect(orm.select().from(bulkResults).all()).toSatisfy((rows: Array<{ status: string; message: string }>) =>
       rows.every(row => row.status === "complete" && row.message === "No changes since the last sync."));
+  } finally {
+    globalThis.fetch = original;
+    client.close();
+  }
+});
+
+test("thorough connections bulk sync fetches and scans every repository", async () => {
+  const { orm, client, key } = seed();
+  const original = globalThis.fetch;
+  try {
+    const metadata = { ...initial, githubUpdatedAt: "2026-01-01T00:00:00Z" };
+    const remote = {
+      repository: async () => metadata,
+      latestCommit: async () => commit,
+      contents: async () => [], languages: async () => [],
+    };
+    expect((await syncRepository(orm, "local", key, remote)).status).toBe("complete");
+    let repositoryRequests = 0;
+    let commitRequests = 0;
+    let contentsRequests = 0;
+    globalThis.fetch = async (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.pathname === "/user/repos") {
+        return Response.json([{
+          node_id: "stable", name: "test", full_name: "alpha/test", owner: { login: "alpha" },
+          html_url: initial.webUrl, description: null, visibility: "private", archived: false, fork: false,
+          default_branch: "main", created_at: "2025-01-01T00:00:00Z",
+          updated_at: "2026-01-01T00:00:00Z", pushed_at: null,
+        }]);
+      }
+      if (url.pathname === "/repos/alpha/test") {
+        repositoryRequests++;
+        return Response.json({
+          node_id: "stable", name: "test", full_name: "alpha/test", owner: { login: "alpha" },
+          html_url: initial.webUrl, description: null, visibility: "private", archived: false, fork: false,
+          default_branch: "main", created_at: "2025-01-01T00:00:00Z",
+          updated_at: "2026-01-01T00:00:00Z", pushed_at: null,
+        });
+      }
+      if (url.pathname === "/repos/alpha/test/commits") {
+        commitRequests++;
+        return Response.json([{ sha, html_url: `${initial.webUrl}/commit/${sha}`,
+          commit: { message: "Fixture commit", committer: { date: null } } }]);
+      }
+      if (url.pathname === "/repos/alpha/test/contents") {
+        contentsRequests++;
+        return Response.json([]);
+      }
+      if (url.pathname === "/repos/alpha/test/languages") return Response.json({ Go: 100 });
+      return Response.json({}, { status: 404 });
+    };
+    const runId = startBulk(orm, "connections-full");
+    await processBulk(orm, runId, key);
+    expect(bulkState(orm).run).toMatchObject({ mode: "connections-full", status: "completed" });
+    expect(repositoryRequests).toBe(1);
+    expect(commitRequests).toBe(1);
+    expect(contentsRequests).toBeGreaterThan(0);
+    expect(orm.select().from(bulkResults).all()).toMatchObject([
+      { status: "complete", message: "Repository refreshed." },
+    ]);
   } finally {
     globalThis.fetch = original;
     client.close();

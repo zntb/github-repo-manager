@@ -21,7 +21,8 @@ test("the release upgrades a populated catalogue while keeping notes and vault c
   const repositoryId = "release";
   const passphrase = "fixture for release upgrade";
   try {
-    const expectedMigrations = await makeHistoricalMigrations(history, 3);
+    const historicalCount = 14;
+    const expectedMigrations = await makeHistoricalMigrations(history, historicalCount);
     const legacy = openDatabase(database, history);
     const key = randomBytes(32);
     try {
@@ -41,7 +42,7 @@ test("the release upgrades a populated catalogue while keeping notes and vault c
     try {
       expect(verifyDatabase(database)).toBe(expectedMigrations);
       const notice = updateNotice();
-      expect(notice?.migrations).toBe(expectedMigrations - 3);
+      expect(notice?.migrations).toBe(expectedMigrations - historicalCount);
       expect(notice?.backup && existsSync(notice.backup)).toBe(true);
       expect(current.orm.select().from(managedBackups).all())
         .toContainEqual(expect.objectContaining({ path: notice?.backup }));

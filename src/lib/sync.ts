@@ -28,7 +28,7 @@ export interface SyncOutcome extends SyncFailure {
   attemptedAt: string;
 }
 
-export type BulkMode = "linked" | "connections" | "selected" | "visible";
+export type BulkMode = "linked" | "connections" | "connections-full" | "selected" | "visible";
 export type BulkStatus = "running" | "paused" | "completed" | "cancelled";
 export type BulkPhase = "discovery" | "repositories";
 export type BulkPauseReason = "vault-locked" | "interrupted" | "local-error";

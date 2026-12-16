@@ -20,6 +20,16 @@ const hidden = repo("alpha", "hidden", "node-hidden");
 const renamed = repo("workspace", "core-renamed", "node-core", "private");
 const beta = repo("beta", "public", "node-beta");
 
+function present(repository, state) {
+  const fork = repository.fork || state.fork === repository.full_name;
+  const archived = repository.archived || state.archived === repository.full_name;
+  if (!fork && !archived) return repository;
+  return {
+    ...repository, fork, archived,
+    ...(fork ? { parent: { full_name: "upstream/original", html_url: "https://github.com/upstream/original" } } : {}),
+  };
+}
+
 function conditionalFixture(request, etag, data) {
   const headers = { etag };
   return request.headers.get("if-none-match") === etag
@@ -42,16 +52,16 @@ export function installGitHubFixture() {
     if (!user) return Response.json({ message: "Bad credentials" }, { status: 401 });
     if (url.pathname === "/user") return Response.json(user);
     if (url.pathname === "/user/repos" && token !== "github_pat_fixture_org") {
-      if (user.login === "beta") return state.rejectBetaDiscovery ? Response.json({}, { status: 401 }) : Response.json([beta]);
-      if (url.searchParams.get("per_page") === "1") return Response.json([core]);
-      if (url.searchParams.get("page") === "2") return Response.json(state.missingExtra ? [] : [extra]);
+      if (user.login === "beta") return state.rejectBetaDiscovery ? Response.json({}, { status: 401 }) : Response.json([present(beta, state)]);
+      if (url.searchParams.get("per_page") === "1") return Response.json([present(core, state)]);
+      if (url.searchParams.get("page") === "2") return Response.json(state.missingExtra ? [] : [present(extra, state)]);
       const perPage = url.searchParams.get("per_page") ?? "30";
-      return Response.json([core, hidden], {
+      return Response.json([present(core, state), present(hidden, state)], {
         headers: { link: `<https://api.github.com/user/repos?per_page=${perPage}&page=2>; rel="next"` },
       });
     }
     if (url.pathname === "/orgs/workspace/repos" && token === "github_pat_fixture_org") {
-      return Response.json([renamed]);
+      return Response.json([present(renamed, state)]);
     }
     if (url.pathname.startsWith("/repos/")) {
       const candidates = token === "github_pat_fixture_org" ? [renamed] :
@@ -97,7 +107,7 @@ export function installGitHubFixture() {
       if (url.pathname !== `/repos/${repository.full_name}`) throw new Error("Unexpected repository request");
       const updatedAt = state.updatedAt ?? (state.sha ? "2026-12-02T10:00:00Z" : repository.updated_at);
       return conditionalFixture(request, `"metadata-${repository.node_id}-${branch}-${updatedAt}"`,
-        { ...repository, default_branch: branch, updated_at: updatedAt });
+        { ...present(repository, state), default_branch: branch, updated_at: updatedAt });
     }
     return Response.json({ message: "Forbidden" }, { status: 403 });
   };

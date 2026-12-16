@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { eq } from "drizzle-orm";
 import { openDatabase } from "../src/server/db";
-import { accounts, credentials, repositories, repositoryCredentials, secrets } from "../src/server/db/schema";
+import { accounts, credentials, repositories, repositoryCredentials, secrets, syncRecords } from "../src/server/db/schema";
 import { GitHubClient, repositoryLocator } from "../src/server/github/client";
 import { persistImport } from "../src/server/github/imports";
 import { fixtureTransport } from "./support/fixture-transport";
@@ -47,5 +47,30 @@ test("import upserts stable IDs, preserves local fields, and retains both creden
       { id, fullName: "new-owner/renamed", localEditedAt: "2026-12-01" },
     ]);
     expect(orm.select().from(repositoryCredentials).all()).toHaveLength(2);
+  } finally { client.close(); }
+});
+
+test("reimport stores the fork source and marks the saved commit snapshot stale after a branch change", async () => {
+  const { client, orm } = openDatabase(":memory:");
+  try {
+    orm.insert(accounts).values({ id: "local-user", nodeId: "stable-user", login: "fixture" }).run();
+    orm.insert(secrets).values({ id: "one", binding: "one", version: 1, nonce: Buffer.alloc(0),
+      tag: Buffer.alloc(0), ciphertext: Buffer.alloc(0) }).run();
+    orm.insert(credentials).values({ id: "one", secretId: "one", accountId: "local-user", label: "one",
+      ownerKind: "personal", resourceOwner: "fixture", validation: "observed", validatedAt: "2026-12-01" }).run();
+    const parent = { full_name: "upstream/original", html_url: "https://github.com/upstream/original" };
+    const adapter = new GitHubClient(async () => Response.json({
+      ...fixtureRepository, fork: true, archived: true, parent,
+    }));
+    const entry = await adapter.repository("fixture", { owner: "test-org", name: "test" });
+    const id = persistImport(orm, "one", 1, entry);
+    orm.insert(syncRecords).values({
+      repositoryId: id, status: "complete", message: "Synced.", attemptedAt: "2026-12-01", commitState: "current",
+    }).run();
+    expect(persistImport(orm, "one", 1, { ...entry, defaultBranch: "stable" })).toBe(id);
+    expect(orm.select().from(repositories).get()).toMatchObject({
+      fork: true, archived: true, forkParent: { fullName: "upstream/original", webUrl: parent.html_url },
+    });
+    expect(orm.select().from(syncRecords).get()?.commitState).toBe("stale");
   } finally { client.close(); }
 });

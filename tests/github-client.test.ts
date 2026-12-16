@@ -51,6 +51,62 @@ test("rejects a repository response with an empty default branch", async () => {
   await expect(client.repository("fixture-token", locator)).resolves.toMatchObject({ defaultBranch: "main" });
 });
 
+test("refetches a cached fork snapshot that has no parent", async () => {
+  let conditional: string | null = null;
+  const client = new GitHubClient(async (_input, init) => {
+    conditional = new Headers(init?.headers).get("if-none-match");
+    return Response.json({ ...fixtureRepository, fork: true,
+      parent: { full_name: "upstream/original", html_url: "https://github.com/upstream/original" } },
+    { headers: { etag: '"updated"' } });
+  });
+  const staged: unknown[] = [];
+  const cache = {
+    read: () => ({ endpoint: "/repos/test-org/test", representation: "2026-03-10|application/vnd.github+json|",
+      etag: '"old"', snapshot: { ...fixtureRepository, fork: true } }),
+    stage: (entry: { snapshot: unknown }) => staged.push(entry.snapshot),
+  };
+  await expect(client.repository("fixture-token", { owner: "test-org", name: "test" }, cache)).resolves
+    .toMatchObject({ forkParent: { fullName: "upstream/original" } });
+  expect(conditional).toBeNull();
+  expect(staged).toMatchObject([{ parent: { full_name: "upstream/original" } }]);
+});
+
+test("reads archived state and the fork parent of a forked repository", async () => {
+  const parent = { full_name: "upstream/original", html_url: "https://github.com/upstream/original" };
+  const client = new GitHubClient(async () => Response.json({
+    ...fixtureRepository, archived: true, fork: true, parent,
+  }));
+  await expect(client.repository("fixture-token", { owner: "test-org", name: "test" })).resolves.toMatchObject({
+    archived: true, fork: true, forkParent: { fullName: "upstream/original", webUrl: parent.html_url },
+  });
+  const listing = new GitHubClient(async () => Response.json([{
+    ...fixtureRepository, archived: false, fork: true, parent,
+  }]));
+  await expect(listing.list("fixture-token", "personal", "test-org", 1)).resolves.toMatchObject({
+    repositories: [{ forkParent: { fullName: "upstream/original" } }],
+  });
+});
+
+test("ignores parent data on non-forks and rejects an invalid fork parent", async () => {
+  const parent = { full_name: "upstream/original", html_url: "https://github.com/upstream/original" };
+  const nonFork = new GitHubClient(async () => Response.json({
+    ...fixtureRepository, fork: false, parent,
+  }));
+  await expect(nonFork.repository("fixture-token", { owner: "test-org", name: "test" })).resolves
+    .toMatchObject({ forkParent: null });
+  const noParent = new GitHubClient(async () => Response.json({ ...fixtureRepository, fork: true, parent: null }));
+  await expect(noParent.repository("fixture-token", { owner: "test-org", name: "test" })).resolves
+    .toMatchObject({ forkParent: null });
+  for (const invalid of [
+    { full_name: "upstream/original", html_url: "https://other.example/upstream/original" },
+    { full_name: "different/repository", html_url: "https://github.com/upstream/original" },
+  ]) {
+    const client = new GitHubClient(async () => Response.json({ ...fixtureRepository, fork: true, parent: invalid }));
+    await expect(client.repository("fixture-token", { owner: "test-org", name: "test" }))
+      .rejects.toMatchObject({ code: "invalid-response" });
+  }
+});
+
 test("timeouts and HTTP failures expose only sanitized outcomes", async () => {
   const slow = new GitHubClient(async (_input, init) => {
     await new Promise<void>((_resolve, reject) => {

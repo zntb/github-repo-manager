@@ -98,7 +98,7 @@ export function BulkSync({ hasConnections, hasLinked, initial, visibleRetries, q
     if (run && run.status !== "running" && (previous?.id !== run.id || previous.status !== run.status)) router.refresh();
   }, [router, run]);
 
-  async function submit(action: "bulk" | "connections" | "resume" | "cancel" | "retry", ids?: string[], scoped = false) {
+  async function submit(action: "bulk" | "connections" | "connections-full" | "resume" | "cancel" | "retry", ids?: string[], scoped = false) {
     (scoped ? visibleFeedback : panel).current?.focus();
     setPending(true);
     setError(undefined);
@@ -120,7 +120,8 @@ export function BulkSync({ hasConnections, hasLinked, initial, visibleRetries, q
       <AlertTitle>{succeeded ? "Bulk sync completed successfully" : "Bulk sync incomplete"}</AlertTitle>
       <AlertDescription>
         <p>{run.completed} of {run.total} repositories synced successfully.</p>
-        {run.mode === "connections" && <p>New repositories added to the catalogue: {run.discovery.added}.</p>}
+        {(run.mode === "connections" || run.mode === "connections-full") &&
+          <p>New repositories added to the catalogue: {run.discovery.added}.</p>}
         {run.discovery.errors.map(problem => <div key={problem.id}>
           <p>{problem.connection} — {problem.message}</p>
           <SyncRecovery failure={problem} />
@@ -156,13 +157,24 @@ export function BulkSync({ hasConnections, hasLinked, initial, visibleRetries, q
         }}>
           <Button type="submit" disabled={pending || active}>Sync all linked repositories</Button>
         </PostForm>}
-        {hasConnections && <PostForm className="inline-actions" onSubmit={(event) => {
-          event.preventDefault();
-          void submit("connections");
-        }}>
-          <Button type="submit" variant="outline" disabled={pending || active}>Discover and sync all connections</Button>
+        {hasConnections && <>
+          <PostForm className="inline-actions" onSubmit={(event) => {
+            event.preventDefault();
+            void submit("connections");
+          }}>
+            <Button type="submit" variant="outline" disabled={pending || active}>Discover and sync all connections</Button>
+          </PostForm>
+          <PostForm className="inline-actions" onSubmit={(event) => {
+            event.preventDefault();
+            void submit("connections-full");
+          }}>
+            <Button type="submit" variant="outline" disabled={pending || active}
+              title="Checks every repository and scans its files again, even when it has not changed.">
+              Discover and thoroughly sync all connections
+            </Button>
+          </PostForm>
           <Link href="/vault">Vault</Link>
-        </PostForm>}
+        </>}
       </div>
       <p role={showProgress ? "status" : undefined} aria-live="polite" aria-atomic="true"
         className={showProgress ? "my-3" : "sr-only"}>

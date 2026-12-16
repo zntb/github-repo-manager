@@ -19,8 +19,8 @@ export const POST = localRoute(async (request) => {
     cancelBulk(database(), runId as string);
     return json(bulkState(database(), report));
   }
-  if (action === "bulk" || action === "connections" || action === "resume" || action === "retry") {
-    if ((action === "connections" || action === "retry") && ids !== undefined) {
+  if (action === "bulk" || action === "connections" || action === "connections-full" || action === "resume" || action === "retry") {
+    if ((action === "connections" || action === "connections-full" || action === "retry") && ids !== undefined) {
       throw new RequestError(400, "This bulk action chooses its repositories from the catalogue.");
     }
     if (ids !== undefined && (!Array.isArray(ids) || !ids.length || ids.length > 10_000 ||
@@ -31,7 +31,8 @@ export const POST = localRoute(async (request) => {
     const session = requireVault(request);
     const db = database();
     const id = action === "resume" ? runId as string : action === "retry" ? startBulk(db, "selected", "incomplete") :
-      startBulk(db, action === "connections" ? "connections" : ids ? visible === true ? "visible" : "selected" : "linked", ids);
+      startBulk(db, action === "connections-full" ? "connections-full" :
+        action === "connections" ? "connections" : ids ? visible === true ? "visible" : "selected" : "linked", ids);
     if (action === "resume") resumeBulk(db, id);
     after(() => processBulk(db, id, () => {
       if (vaultSessions.get(token) !== session) throw new RequestError(423, "Unlock the vault and resume bulk sync.");

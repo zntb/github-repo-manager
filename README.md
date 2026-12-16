@@ -16,12 +16,12 @@ The catalogue shows local repositories with stack, visibility, GitHub access, an
 
 A repository overview keeps notes, setup profiles, tags, and sync details in one place.
 
-| Import | Connections |
-| --- | --- |
+| Import                                              | Connections                                             |
+| --------------------------------------------------- | ------------------------------------------------------- |
 | ![Import repositories](docs/screenshots/import.png) | ![GitHub connections](docs/screenshots/connections.png) |
 
-| Vault | Backup and recovery |
-| --- | --- |
+| Vault                                | Backup and recovery                                   |
+| ------------------------------------ | ----------------------------------------------------- |
 | ![Vault](docs/screenshots/vault.png) | ![Backup and recovery](docs/screenshots/recovery.png) |
 
 ## Install
@@ -73,10 +73,10 @@ The app uses GitHub REST API GET requests. Replace an expired or rejected token 
 
 The app needs two **repository permissions**.
 
-| Permission | Access | What the app uses it for |
-| --- | --- | --- |
-| Metadata | Read-only | List repositories, look up repository details, and read the language breakdown used for fallback stack detection. [GitHub repository endpoints](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10) |
-| Contents | Read-only | Read the latest default-branch commit and the repository files used for stack detection. [GitHub commit endpoints](https://docs.github.com/en/rest/commits/commits?apiVersion=2026-03-10#list-commits) · [GitHub contents endpoints](https://docs.github.com/en/rest/repos/contents?apiVersion=2026-03-10#get-repository-content) |
+| Permission | Access    | What the app uses it for                                                                                                                                                                                                                                                                                                          |
+| ---------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Metadata   | Read-only | List repositories, look up repository details, and read the language breakdown used for fallback stack detection. [GitHub repository endpoints](https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10)                                                                                                                |
+| Contents   | Read-only | Read the latest default-branch commit and the repository files used for stack detection. [GitHub commit endpoints](https://docs.github.com/en/rest/commits/commits?apiVersion=2026-03-10#list-commits) · [GitHub contents endpoints](https://docs.github.com/en/rest/repos/contents?apiVersion=2026-03-10#get-repository-content) |
 
 The app accepts only fine-grained tokens. It refuses a classic `ghp_` token and says so, so you can create a token that starts with `github_pat_`.
 
@@ -96,10 +96,10 @@ Leave account and organization permissions unset. The app can verify the signed-
 
 ## Database location
 
-| Platform | Default catalogue |
-| --- | --- |
-| Windows | `%LOCALAPPDATA%\github-repo-manager\catalogue.sqlite3` |
-| Linux | `$XDG_DATA_HOME/github-repo-manager/catalogue.sqlite3` when XDG_DATA_HOME is absolute. Otherwise `~/.local/share/github-repo-manager/catalogue.sqlite3`. |
+| Platform | Default catalogue                                                                                                                                        |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Windows  | `%LOCALAPPDATA%\github-repo-manager\catalogue.sqlite3`                                                                                                   |
+| Linux    | `$XDG_DATA_HOME/github-repo-manager/catalogue.sqlite3` when XDG_DATA_HOME is absolute. Otherwise `~/.local/share/github-repo-manager/catalogue.sqlite3`. |
 
 Set `REPO_MANAGER_DB_PATH` before starting the app or using the database commands to select a local file. The path can contain spaces and a synced folder name such as `OneDrive - Contoso`. The app opens and writes the file there, and it puts the `.backups` folder next to it. `tests/database.test.ts` and `e2e/paths.spec.ts` cover this.
 
@@ -171,16 +171,16 @@ Forms compare every field they show with the saved values. When they differ, the
 
 Sync a repository from Overview or use **Sync all linked repositories** in the catalogue. A preferred or most recently successful credential is tried first. When GitHub reports the same metadata as the last complete sync, the app skips the commit and stack requests and reports **No changes since the last sync.** Bulk runs with at least five pending repositories use the GitHub repository listing to get that metadata, so unchanged repositories need no per-repository request. GitHub access indicators describe the most recent observed result. GitHub may return an unavailable response when a credential loses private access.
 
-Use **Discover and sync all connections** in the catalogue to check every connected credential, add repositories they can discover, and refresh linked repositories. Unlock the vault before running it. When GitHub reports a repository as unavailable through every linked credential, sync flags it for review. The catalogue keeps that repository and its local data, and you can remove it manually from its Overview.
+Use **Discover and sync all connections** in the catalogue to check every connected credential, add repositories they can discover, and refresh linked repositories. This faster mode skips unchanged repositories. Use **Discover and thoroughly sync all connections** to fetch fresh metadata, commits, and stack scans for every repository, even when it has not changed. Unlock the vault before running either mode. When GitHub reports a repository as unavailable through every linked credential, sync flags it for review. The catalogue keeps that repository and its local data, and you can remove it manually from its Overview.
 
 The **Bulk sync** panel shows saved progress across tabs. An active run also shows how many items remain and an estimated time, measured from the pace of the current run. If the server stops or the vault session expires, unlock the vault and choose **Resume bulk sync** to continue the pending work. **Cancel bulk sync** lets the current item finish and cancels the rest. Finish or cancel the current run before starting another.
 
-| Outcome | Meaning |
-| --- | --- |
+| Outcome  | Meaning                                                                                                                                       |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | Complete | GitHub metadata, the default-branch commit, and applicable stack evidence were checked. A confirmed empty repository also counts as complete. |
-| Partial | Some remote data was verified. Older commit or detector evidence can appear with a stale label. |
-| Failed | GitHub access or the refresh could not be verified. Local data stays available. |
-| Deferred | The credential is rate-limited. Retry once access is available. |
+| Partial  | Some remote data was verified. Older commit or detector evidence can appear with a stale label.                                               |
+| Failed   | GitHub access or the refresh could not be verified. Local data stays available.                                                               |
+| Deferred | The credential is rate-limited. Retry once access is available.                                                                               |
 
 In the catalogue, a row that needs attention also shows the short cause of its last attempt, such as **The stack scan did not finish.**, before the recovery link.
 
@@ -205,8 +205,13 @@ Apply the filters you want, open **Saved views**, and choose **Save current view
 `GET /api/health` returns the local state as JSON:
 
 ```json
-{ "status": "ok", "version": "0.1.0", "uptimeSeconds": 12, "database": { "status": "ok" },
-  "vault": { "initialized": true, "unlocked": false } }
+{
+  "status": "ok",
+  "version": "0.1.0",
+  "uptimeSeconds": 12,
+  "database": { "status": "ok" },
+  "vault": { "initialized": true, "unlocked": false }
+}
 ```
 
 The response is `200` while `status` is `ok`, and `503` when the catalogue could not be opened or failed the startup check. `database.detail` then names the reason. The body holds no file path, token, or setup value, and the response is not cached. Like the other routes, it answers only on the app's loopback address. `e2e/health.spec.ts` covers the fresh, unlocked, and locked states.

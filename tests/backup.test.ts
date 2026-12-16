@@ -68,8 +68,12 @@ test("restores and upgrades a backup created with an earlier migration set", asy
     const expectedMigrations = await makeHistoricalMigrations(legacy, 1);
     const source = join(dir, "earlier.sqlite3");
     const database = openDatabase(source, legacy);
-    try { database.orm.insert(repositories).values(row).run(); }
-    finally { database.client.close(); }
+    try {
+      database.client.exec(`
+        INSERT INTO repository (id, node_id, name, full_name, owner, visibility, web_url, archived, fork, default_branch, github_created_at)
+        VALUES ('local', 'stable', 'test', 'alpha/test', 'alpha', 'private', 'https://github.com/alpha/test', 0, 0, 'main', '2025-01-01');
+      `);
+    } finally { database.client.close(); }
     const backup = await backupDatabase(source, join(dir, "backup.sqlite3"));
     expect(verifyBackup(backup)).toBe(1);
     expect(() => verifyDatabase(backup)).toThrow("migrations remaining");
