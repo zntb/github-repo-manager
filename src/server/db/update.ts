@@ -1,15 +1,14 @@
 import "server-only";
-import { constants, copyFileSync, mkdirSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { join, resolve } from "node:path";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import type Database from "better-sqlite3";
-import { verifyBackup } from "../../../scripts/sqlite-tools";
+import { DatabaseStartupError } from "./startup-error";
 
 export interface UpdateNotice {
   migrations: number;
-  backup?: string;
-  error?: string;
-  recorded?: boolean;
+  backup: string;
 }
 
 const state = globalThis as typeof globalThis & { repositoryManagerUpdateNotice?: UpdateNotice };
@@ -19,8 +18,8 @@ export function updateNotice() {
   return state.repositoryManagerUpdateNotice;
 }
 
-export function markUpdateRecorded() {
-  if (state.repositoryManagerUpdateNotice) state.repositoryManagerUpdateNotice.recorded = true;
+export function setUpdateNotice(notice: UpdateNotice | undefined) {
+  state.repositoryManagerUpdateNotice = notice;
 }
 
 function lastApplied(client: Database.Database) {
@@ -36,35 +35,23 @@ export function pendingMigrations(client: Database.Database, migrationsFolder: s
 }
 
 function hasCatalogueData(client: Database.Database) {
-  const table = client.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'repository'").get();
-  return Boolean(table) && Boolean(client.prepare("SELECT 1 FROM repository LIMIT 1").get());
+  const tables = client.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'
+    AND name NOT GLOB 'sqlite_*' AND name <> '__drizzle_migrations'`).pluck().all() as string[];
+  return tables.some(name => client.prepare(`SELECT 1 FROM "${name.replaceAll('"', '""')}" LIMIT 1`).get());
 }
 
-function copyBackup(client: Database.Database, source: string, migrationsFolder: string) {
-  const directory = `${resolve(source)}.backups`;
-  const stamp = new Date().toISOString().replaceAll(":", "-");
-  const destination = join(directory, `catalogue-${stamp}-before-update.sqlite3`);
-  try {
-    mkdirSync(directory, { recursive: true, mode: 0o700 });
-    client.pragma("wal_checkpoint(TRUNCATE)");
-    copyFileSync(source, destination, constants.COPYFILE_EXCL);
-    verifyBackup(destination, migrationsFolder);
-    return { path: destination };
-  } catch (error) {
-    rmSync(destination, { force: true });
-    return { error: error instanceof Error ? error.message : "The backup copy failed." };
-  }
-}
-
-/**
- * Copy a populated catalogue before an update applies migrations.
- * The copy is verified first, and its result is kept for the page notice.
- */
-export function prepareUpdate(client: Database.Database, source: string, migrationsFolder: string) {
+export function prepareUpdate(client: Database.Database, source: string, migrationsFolder: string,
+  directory = `${resolve(source)}.backups`): UpdateNotice | undefined {
   const migrations = pendingMigrations(client, migrationsFolder);
   if (!migrations || !hasCatalogueData(client)) return;
-  const result = copyBackup(client, source, migrationsFolder);
-  state.repositoryManagerUpdateNotice = "path" in result
-    ? { migrations, backup: result.path }
-    : { migrations, error: result.error };
+  const stamp = new Date().toISOString().replaceAll(":", "-");
+  const backup = join(directory, `catalogue-${stamp}-${randomUUID()}-before-update.sqlite3`);
+  const result = spawnSync(process.execPath, [resolve("scripts/update-snapshot.mjs"), source, backup, migrationsFolder],
+    { windowsHide: true, encoding: "utf8" });
+  if (result.status === 0 && result.stdout === "verified") return { migrations, backup };
+  const detail = result.stdout === "full" ? "The backup drive is full. Free up space or choose another folder."
+    : result.stdout === "folder" ? "The backup folder is unavailable. Check that it is writable or choose another folder."
+    : result.stdout === "verification" ? "SQLite could not verify the backup or migration history. Keep the original file and review your recovery options."
+    : undefined;
+  throw new DatabaseStartupError("backup", source, detail, directory);
 }

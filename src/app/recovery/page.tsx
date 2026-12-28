@@ -1,14 +1,17 @@
 import { connection } from "next/server";
 import { databasePath, openPageDatabase } from "@/server/db";
 import { backupStatus } from "@/server/db/backup";
+import { updateNotice } from "@/server/db/update";
 import { BackupPanel } from "./backup-panel";
 import { DatabaseFailure } from "./database-failure";
 
 export default async function RecoveryPage() {
   await connection();
   const { db, error } = openPageDatabase();
+  const update = updateNotice();
   return <>
     <h1>Backup and recovery</h1>
+    {update && <p>Verified copy before this update <code>{update.backup}</code></p>}
     {error ? <DatabaseFailure error={error} recoveryPage /> : <BackupPanel initial={backupStatus(db, databasePath())} />}
     <section className="panel" aria-labelledby="restore-heading">
       <h2 id="restore-heading">Restore into a new database</h2>

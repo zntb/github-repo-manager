@@ -121,12 +121,10 @@ export default async function CataloguePage({ searchParams }: {
           <p><Link href="/recovery">Open recovery</Link></p>
         </AlertDescription>
       </Alert>}
-      {update && <Alert variant={update.backup ? "default" : "destructive"}>
-        <AlertTitle>{update.backup ? "The catalogue was updated" : "The update ran without a backup"}</AlertTitle>
+      {update && <Alert role="status">
+        <AlertTitle>The catalogue was updated</AlertTitle>
         <AlertDescription>
-          {update.backup
-            ? <p>A verified backup was saved before this update: <code>{update.backup}</code>. <Link href="/recovery">Open recovery</Link></p>
-            : <p>{update.error}</p>}
+          <p>Verified backup saved before the update at <code>{update.backup}</code>. <Link href="/recovery">Open recovery</Link></p>
         </AlertDescription>
       </Alert>}
       {(catalogue.length > 0 || views.length > 0) && <SavedCatalogueViews views={views} query={query} />}

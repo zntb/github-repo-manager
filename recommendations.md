@@ -1,0 +1,90 @@
+# GitHub Repository Manager improvements
+
+The initial review covered commit `eae1bdf`. Item 1 is complete. Items 2–10 are proposals with acceptance checks.
+
+**Next priority — prevent conflicting edits.** A local note or setup value overwritten in another tab may be impossible to reconstruct from GitHub.
+
+| Suggested order | Improvements | User benefit |
+| --- | --- | --- |
+| Complete | 1 | Verify a recoverable snapshot before upgrading |
+| First | 2–3 | Protect local work and make recovery dependable |
+| Next | 4–7 | Make sync, connection changes, and vault expiry predictable |
+| Then | 8–10 | Reduce repeat work and make failures easier to investigate |
+
+## Protect local work
+
+### 1. Require a verified snapshot before upgrading an existing catalogue ✅
+
+[Startup](src/server/db/index.ts) now requires a [verified SQLite snapshot](src/server/db/update.ts) before applying pending migrations to a catalogue containing user data, including a vault alone. It uses the [SQLite backup API](https://www.sqlite.org/backup.html) to include committed writes in the [write-ahead log](https://www.sqlite.org/wal.html#the_wal_file).
+
+Creation or verification failure pauses the upgrade. [Recovery](README.md#before-a-catalogue-update) stays available with **Retry backup** and **Choose backup folder**. An alternate directory applies only to the current upgrade.
+
+**Verified** — [Unit tests](tests/update-backup.test.ts) restored a vault-only snapshot and a recently committed note with an open reader. Backup write and verification failures preserved the old schema. [Browser tests](e2e/backup.spec.ts) confirmed that Recovery and health checks keep the upgrade paused and that both retry destinations work.
+
+### 2. Prevent one tab from silently overwriting another
+
+[Note updates](src/server/repository-local.ts) identify the note and repository but do not compare the version the editor opened. The existing unsaved-changes warning covers navigation, leaving concurrent edits unprotected.
+
+Add a revision to editable records, starting with notes and then [setup entries](src/server/setup.ts). Check the revision atomically on update and delete. On a conflict, keep the draft open and offer **Compare changes**, **Save as new note**, or **Load latest**. For secret values, show only that the value changed and require fresh entry.
+
+**Acceptance check** — Open a note in two tabs, edit both, then save them in sequence. The second tab preserves its draft and the first save remains intact. A stale delete also requires review.
+
+### 3. Make recovery possible when the newest backup is unusable
+
+[Recovery](src/app/recovery/backup-panel.tsx) shows the latest copy and last verification. [Backup management](src/server/db/backup.ts) retains five copies and verifies the latest one.
+
+List all retained copies with creation time, verification time, size, and availability. Allow verification of a chosen copy by its managed ID. Add **Try restore** to migrate a copy into an isolated location, run integrity and foreign-key checks, and compare record counts. Show a separate, optional vault unlock check using the passphrase from the backup date. Keep the active database untouched.
+
+**Acceptance check** — Remove or damage the newest test copy. The user can verify and rehearse restoring an older copy, identify which checks passed, and return to the original catalogue.
+
+## Make everyday actions predictable
+
+### 4. Preview the exact sync selection
+
+The [catalogue](src/app/page.tsx) account filter and [bulk sync](src/app/bulk-sync.tsx) account checkboxes serve different purposes. A filtered view can still launch a sync for all accounts.
+
+Show a live summary directly above the buttons, such as **2 accounts · 3 credentials · 18 linked repositories**. Count shared repositories once. For discovery, explain that the total may grow. When the filter and selection differ, offer **Use filtered account**. If an account disappears before submission, ask the user to review the selection.
+
+**Acceptance check** — With one account visible in the catalogue and two selected for sync, the preview identifies both logins. Choosing the filtered account restricts discovery, fallback credentials, retries, and resumed work to that account.
+
+### 5. Separate the latest run from previous results
+
+The [bulk report](src/server/github/bulk.ts) stores results by repository. A retry can leave earlier results beside the current run’s totals. Offer **This run** and **Latest per repository** views. Show the accounts, start time, and counts of refreshed, unchanged, partial, failed, and deferred repositories. Mark progress as stale when status polling repeatedly fails.
+
+Offer **Retry eligible now** with a count. Show waiting times in the user’s time zone and honor [GitHub’s retry guidance](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#handle-rate-limit-errors-appropriately).
+
+**Acceptance check** — Retry two of ten repositories. The run lists two results and the broader view retains all ten. A deferred credential receives no early request. A lost status connection is distinguishable from a stalled sync.
+
+### 6. Explain credential health and the impact of disconnecting
+
+Use the validation time already returned by the [credentials service](src/server/github/credentials.ts) on [Connections](src/app/connections/page.tsx). Add **Check access** for a user-initiated check and distinguish a successful listing from a successful file read. Before disconnection, count repositories that would lose their last credential and those with another option.
+
+After replacement or disconnection, explain that the old token may still work elsewhere. Link to [GitHub token management](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#deleting-a-personal-access-token) so the user can review it. Restore keyboard focus to the next credential or the section heading when a row disappears.
+
+**Acceptance check** — Disconnect a credential linked to one exclusive and one shared repository. The dialog predicts one local-only repository. The result is announced once, focus stays usable, and both repositories retain their notes.
+
+### 7. Warn before the vault locks
+
+Use the expiry already returned by the [vault endpoint](src/app/api/vault/route.ts) to show a compact lock indicator and **Lock now** in navigation. Give one warning shortly before expiry when a protected editor or sync is active. Keep [session limits](src/server/vault/sessions.ts) enforced on the server and ensure status checks never extend them, consistent with [OWASP session guidance](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#session-expiration).
+
+**Acceptance check** — Leave two tabs open through expiry. Both hide protected values, the pending bulk run can resume after unlock, and the user returns to the same repository or run. Secret inputs stay empty.
+
+## Reduce repeat work and improve support
+
+### 8. Reconcile uncertain saves before retrying
+
+A lost response can leave the user unsure whether a write succeeded. Give each new note or credential submission a unique operation ID. Record the ID and result reference in the same transaction, with bounded retention. After a lost response, check the operation status before offering another submission. Store only the reference and outcome.
+
+**Acceptance check** — Drop the response immediately after a successful insert. Retrying the same operation yields one record. Two deliberate submissions with different IDs remain distinct.
+
+### 9. Offer a private diagnostic summary
+
+Extend [Health](src/app/api/health/route.ts) with a local **Copy diagnostic summary** preview in Recovery. Allow only the app version, platform, migration status, backup age, recent error codes, and aggregate counts. Exclude raw messages, paths, account and repository names, request bodies, tokens, cookies, notes, and environment values. Follow the [security policy](SECURITY.md) and [OWASP logging guidance](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html#data-to-exclude).
+
+**Acceptance check** — Seed recognizable synthetic values in every excluded field. None appears in the preview or copied text. Copying requires an explicit action and sends no report.
+
+### 10. Add a privacy preview for catalogue exports
+
+The [exporter](src/server/catalogue-export.ts) includes visibility, repository names, personal tags, and note counts. Show the full filtered row count, including other pages, and the number of private repositories. Offer **Public repositories only** and **Exclude personal tags**. Apply the same choices to CSV and JSON on the server.
+
+**Acceptance check** — Export a filtered catalogue spanning two pages with public and private entries. Both formats match the preview, omit excluded data, and retain the existing CSV formula protections.

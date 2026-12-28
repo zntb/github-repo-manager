@@ -1,6 +1,10 @@
 import "server-only";
 
 const guidance = {
+  backup: {
+    title: "Catalogue update paused",
+    detail: "The backup could not be created or verified. Check folder permissions and free space, then retry.",
+  },
   locked: {
     title: "Catalogue database is locked",
     detail: "Close other Repository Manager instances or SQLite tools using this file, then try again.",
@@ -28,9 +32,9 @@ type StartupIssue = keyof typeof guidance;
 export class DatabaseStartupError extends Error {
   readonly detail: string;
 
-  constructor(readonly issue: StartupIssue, readonly path: string) {
+  constructor(readonly issue: StartupIssue, readonly path: string, detail?: string, readonly backupFolder?: string) {
     super(guidance[issue].title);
-    this.detail = guidance[issue].detail;
+    this.detail = detail ?? guidance[issue].detail;
   }
 }
 

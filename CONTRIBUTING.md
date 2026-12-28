@@ -14,6 +14,12 @@ Follow the [installation and development instructions](README.md#install) for th
 
 Run the [verification commands](README.md#verification) relevant to your change. The release workflow checks type safety, lint, unit tests, the production build, startup, and browser behavior on Windows and Ubuntu. When changing a database migration, verify it against an existing catalogue as well as a fresh one. For UI changes, include any keyboard and narrow-screen checks you ran.
 
+### Changes to startup and migrations
+
+Keep [the upgrade snapshot helper](scripts/update-snapshot.mjs), [SQLite tools](scripts/sqlite-tools.ts), and the `drizzle` directory available from the project root at runtime. Startup reserves the SQLite writer while a separate Node process uses the same asynchronous backup routine as manual backups. Only a successful exit with explicit verification lets an upgrade of a populated catalogue proceed.
+
+Use [the upgrade tests](tests/update-backup.test.ts) to check vault recovery, committed data in the write-ahead log, and preservation of the old schema when a backup fails. The [browser tests](e2e/backup.spec.ts) exercise both retry destinations and check that visiting Recovery or querying health cannot resume a paused upgrade.
+
 ## Open a pull request
 
 Keep the change focused. Explain the problem, what you changed, and how you verified it. Link relevant issues and include screenshots for visible changes when they help reviewers. Update the documentation when behavior or setup changes. Contributions are licensed under the project's [MIT License](LICENSE).

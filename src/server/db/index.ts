@@ -8,11 +8,11 @@ import { databasePath } from "./path";
 import * as schema from "./schema";
 import { DatabaseStartupError, databaseStartupError } from "./startup-error";
 import { checkCatalogue } from "./health";
-import { markUpdateRecorded, prepareUpdate, updateNotice } from "./update";
+import { prepareUpdate, setUpdateNotice } from "./update";
 
 export { databasePath } from "./path";
 
-export function openDatabase(path: string, migrationsFolder = resolve("drizzle")) {
+export function openDatabase(path: string, migrationsFolder = resolve("drizzle"), backupFolder?: string) {
   let client: Database.Database | undefined;
   let migrating = false;
   try {
@@ -26,12 +26,15 @@ export function openDatabase(path: string, migrationsFolder = resolve("drizzle")
     client.pragma("foreign_keys = ON");
     client.pragma("journal_mode = WAL");
     if (path !== ":memory:") checkCatalogue(client);
-    client.exec("BEGIN IMMEDIATE; ROLLBACK;");
     const orm = drizzle(client, { schema });
-    if (path !== ":memory:") prepareUpdate(client, path, migrationsFolder);
+    // Keep other writers out while checking for data and taking the snapshot.
+    // Drizzle starts its own transaction for the migrations.
+    const notice = path === ":memory:" ? undefined :
+      client.transaction(prepareUpdate).immediate(client, path, migrationsFolder, backupFolder);
     migrating = true;
     migrate(orm, { migrationsFolder });
-    recordBackup(orm);
+    if (notice) recordBackup(orm, notice.backup);
+    setUpdateNotice(notice);
     return { client, orm };
   } catch (error) {
     client?.close();
@@ -39,14 +42,11 @@ export function openDatabase(path: string, migrationsFolder = resolve("drizzle")
   }
 }
 
-function recordBackup(orm: AppDatabase) {
-  const notice = updateNotice();
-  if (!notice?.backup || notice.recorded) return;
+function recordBackup(orm: AppDatabase, path: string) {
   try {
     const now = new Date().toISOString();
-    orm.insert(schema.managedBackups).values({ path: notice.backup, createdAt: now, verifiedAt: now })
+    orm.insert(schema.managedBackups).values({ path, createdAt: now, verifiedAt: now })
       .onConflictDoNothing().run();
-    markUpdateRecorded();
   } catch {
     // The file stays on disk and the page notice still names it.
   }
@@ -57,18 +57,40 @@ export type AppTransaction = Parameters<Parameters<AppDatabase["transaction"]>[0
 
 const state = globalThis as typeof globalThis & {
   repositoryManagerDatabase?: ReturnType<typeof openDatabase>;
+  repositoryManagerPausedUpdate?: { detail: string; folder: string };
 };
 
-export function database(): AppDatabase {
-  state.repositoryManagerDatabase ??= openDatabase(databasePath());
+function startDatabase(backupFolder?: string) {
+  try {
+    state.repositoryManagerDatabase = openDatabase(databasePath(), undefined, backupFolder);
+    state.repositoryManagerPausedUpdate = undefined;
+  } catch (error) {
+    if (error instanceof DatabaseStartupError && error.backupFolder) {
+      state.repositoryManagerPausedUpdate = { detail: error.detail, folder: error.backupFolder };
+    }
+    throw error;
+  }
   return state.repositoryManagerDatabase.orm;
+}
+
+export function retryUpdate(backupFolder?: string) {
+  if (!state.repositoryManagerPausedUpdate || state.repositoryManagerDatabase) return false;
+  startDatabase(backupFolder);
+  return true;
+}
+
+export function database(): AppDatabase {
+  // Background requests and Recovery must not implicitly retry a failed update.
+  const paused = state.repositoryManagerPausedUpdate;
+  if (paused) throw new DatabaseStartupError("backup", databasePath(), paused.detail, paused.folder);
+  return state.repositoryManagerDatabase?.orm ?? startDatabase();
 }
 
 export function openPageDatabase() {
   try { return { db: database() }; }
   catch (error) {
     if (error instanceof DatabaseStartupError) {
-      return { error: { title: error.message, detail: error.detail, path: error.path } };
+      return { error: { title: error.message, detail: error.detail, path: error.path, backupFolder: error.backupFolder } };
     }
     throw error;
   }

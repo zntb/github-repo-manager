@@ -1,12 +1,63 @@
 import { execFile } from "node:child_process";
-import { access, writeFile } from "node:fs/promises";
+import { access, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { expect } from "@playwright/test";
+import Database from "better-sqlite3";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { migrate } from "drizzle-orm/better-sqlite3/migrator";
+import { makeHistoricalMigrations } from "../tests/support/migrations";
+import { verifyBackup, verifyDatabase } from "../scripts/sqlite-tools";
 import { fixturePassphrase, fixturePost, seedRepository } from "./data";
 import { launchTestServer, test } from "./setup";
 
 const run = promisify(execFile);
+
+for (const alternate of [false, true]) {
+  test(`retries a paused upgrade in the ${alternate ? "chosen" : "default"} backup folder`, async ({ app, page }) => {
+    const migrationsFolder = join(dirname(app.path), "old-migrations");
+    const currentCount = await makeHistoricalMigrations(migrationsFolder, 15);
+    const legacy = new Database(app.path);
+    try { migrate(drizzle(legacy), { migrationsFolder }); }
+    finally { legacy.close(); }
+    seedRepository(app.path);
+    const blocked = `${app.path}.backups`;
+    await writeFile(blocked, "occupied");
+    await page.goto(app.origin);
+    await expect(page.getByRole("heading", { name: "Catalogue update paused" })).toBeVisible();
+    expect(verifyBackup(app.path)).toBe(15);
+    const folder = alternate ? join(dirname(app.path), "private backups") : blocked;
+    if (alternate) await mkdir(folder);
+    else await rm(blocked);
+    await page.getByRole("link", { name: "Backup and recovery" }).click();
+    await expect(page.getByRole("heading", { name: "Restore into a new database" })).toBeVisible();
+    const health = await page.request.get(`${app.origin}/api/health`);
+    expect(health.status()).toBe(503);
+    expect(await health.json()).toMatchObject({ database: { status: "error", detail: "Catalogue update paused" } });
+    expect(verifyBackup(app.path)).toBe(15);
+    const retry = page.getByRole("button", { name: "Retry backup" });
+    if (alternate) {
+      await page.getByRole("button", { name: "Choose backup folder" }).click();
+      const input = page.getByLabel("Full path to an existing local backup folder");
+      await input.fill("relative");
+      await retry.click();
+      await expect(page.getByText("Enter the full path of a local backup folder.")).toBeVisible();
+      expect(verifyBackup(app.path)).toBe(15);
+      await input.fill(folder);
+    }
+    await retry.click();
+    await expect(page.getByRole("region", { name: "Backups" })).toBeVisible({ timeout: 15_000 });
+    const files = await readdir(folder);
+    expect(files).toHaveLength(1);
+    const backup = join(folder, files[0]);
+    await expect(page.getByText("Verified copy before this update")).toContainText(backup);
+    expect(verifyBackup(backup)).toBe(15);
+    expect(verifyDatabase(app.path)).toBe(currentCount);
+    await page.goto(app.origin);
+    await expect(page.getByRole("link", { name: "alpha/fixture" })).toBeVisible();
+    await expect(page.getByText("The catalogue was updated")).toBeVisible();
+  });
+}
 
 test("opens a restored catalogue and reveals a saved value with its original passphrase", async ({ app, page }) => {
   await fixturePost(page.request, app.origin, "/api/vault", { action: "create", passphrase: fixturePassphrase });

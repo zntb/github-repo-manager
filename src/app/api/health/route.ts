@@ -19,7 +19,7 @@ function databaseHealth(): { status: "ok" | "degraded" | "error"; detail?: strin
 export const GET = localRoute((request) => {
   const database = databaseHealth();
   const vault = {
-    initialized: Boolean(vaultEnvelope()),
+    initialized: database.status === "error" ? null : Boolean(vaultEnvelope()),
     unlocked: Boolean(vaultSessions.get(request.cookies.get(cookieName)?.value)),
   };
   const ok = database.status === "ok";

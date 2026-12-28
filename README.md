@@ -101,7 +101,7 @@ Leave account and organization permissions unset. The app can verify the signed-
 | Windows  | `%LOCALAPPDATA%\github-repo-manager\catalogue.sqlite3`                                                                                                   |
 | Linux    | `$XDG_DATA_HOME/github-repo-manager/catalogue.sqlite3` when XDG_DATA_HOME is absolute. Otherwise `~/.local/share/github-repo-manager/catalogue.sqlite3`. |
 
-Set `REPO_MANAGER_DB_PATH` before starting the app or using the database commands to select a local file. The path can contain spaces and a synced folder name such as `OneDrive - Contoso`. The app opens and writes the file there, and it puts the `.backups` folder next to it. `tests/database.test.ts` and `e2e/paths.spec.ts` cover this.
+Set `REPO_MANAGER_DB_PATH` before starting the app or using the database commands to select a local file. The path can contain spaces and a synced folder name such as `OneDrive - Contoso`. The app opens and writes the file there. The default `.backups` folder sits next to it. `tests/database.test.ts` and `e2e/paths.spec.ts` cover this.
 
 ```powershell
 $env:REPO_MANAGER_DB_PATH = 'D:\Data\repo-manager\catalogue.sqlite3'
@@ -130,7 +130,21 @@ The vault protects stored values. Clipboard contents, and values on a machine th
 
 Open **Recovery** in the app to see the active database path and the last verified backup made there. **Create backup** saves a checked SQLite snapshot in a sibling folder named after the active database file plus `.backups`. The app keeps the five most recent copies and deletes older ones. Use **Verify backup** to recheck the latest copy before restoring.
 
-An update that applies new migrations to a populated catalogue writes a verified copy first. The copy goes to the same `.backups` folder and the app records it, so **Recovery** lists it. The catalogue then shows a notice with the copy path. If the copy fails, the notice names the reason and the update still runs. A new or empty catalogue is not copied.
+### Before a catalogue update
+
+When an update needs to change the database schema, the app first takes a SQLite snapshot of any catalogue containing user data. This includes a vault or a saved credential even before the first repository import. A new or empty catalogue and a catalogue already on the current schema skip this step.
+
+The snapshot includes committed writes in the SQLite write-ahead log. The app checks integrity, foreign keys, and migration history before applying any migrations. The catalogue and **Recovery** show the verified copy’s path after the upgrade. Its name ends in `-before-update.sqlite3`.
+
+If you see **Catalogue update paused**, the pending migrations have not run. You can still open **Recovery**. Background requests and page reloads leave the upgrade paused in this server session.
+
+1. Check the displayed backup location, available space, and folder permissions. Select **Retry backup** to try the default location again.
+2. To save this snapshot elsewhere, select **Choose backup folder**, enter the full path of an existing private local directory, and select **Retry backup**. For example, use `D:\Private Backups` on Windows or `/home/alex/private-backups` on Linux.
+3. If verification keeps failing, keep the original catalogue and use the restore instructions below with a previously verified backup.
+
+The alternate folder applies to this upgrade only. Keep the path shown after the update. Copies outside the default folder are managed manually and stay outside automatic cleanup. Future backups use the default folder. Restarting the server starts a fresh upgrade attempt.
+
+### Command-line backup and restore
 
 Make a backup after the application has created its SQLite catalogue. The SQLite backup API copies a consistent snapshot while the app is running, including committed data still in WAL. It copies catalogue metadata, notes, setup, and vault ciphertext to one file.
 
@@ -216,7 +230,7 @@ Apply the filters you want, open **Saved views**, and choose **Save current view
 }
 ```
 
-The response is `200` while `status` is `ok`, and `503` when the catalogue could not be opened or failed the startup check. `database.detail` then names the reason. The body holds no file path, token, or setup value, and the response is not cached. Like the other routes, it answers only on the app's loopback address. `e2e/health.spec.ts` covers the fresh, unlocked, and locked states.
+The response is `200` while `status` is `ok`, and `503` when the catalogue could not be opened or failed the startup check. `database.detail` then names the reason. While the database is unavailable, including during a paused upgrade, `vault.initialized` is `null` because the vault cannot be checked. The body holds no file path, token, or setup value, and the response is not cached. Like the other routes, it answers only on the app's loopback address. `e2e/health.spec.ts` covers the fresh, unlocked, and locked states.
 
 ## Verification
 
