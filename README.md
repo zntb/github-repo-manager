@@ -67,7 +67,19 @@ The app validates the loopback Host and requires the same origin for state-chang
 
 When the catalogue is empty, the catalogue shows these first three steps as a short guide. Each step links to Vault, Connections, or Import.
 
-The app uses GitHub REST API GET requests. Replace an expired or rejected token in Connections. Replacement requires the original GitHub account and resets observed access. Disconnect removes the local encrypted token and access links. Repositories with no remaining links stay in the catalogue as local-only.
+The app uses GitHub REST API GET requests. You can [check access or disconnect a credential](#check-access-or-disconnect-a-credential) in **Connections**.
+
+## Check access or disconnect a credential
+
+**Last checked** shows the time of the latest validation in your time zone. Adding or replacing a token checks the GitHub account and repository listing. A successful listing alone leaves file access unconfirmed.
+
+Unlock the vault and choose **Check access** to test a saved token. The app checks the original GitHub account and lists up to 30 repositories. It samples one repository belonging to the resource owner, preferring a private one. At the latest default-branch commit it tries to read one supported project file, such as `package.json` or `go.mod`, up to 48 KiB in the repository root.
+
+The result names the sampled repository and any file successfully read. Other repositories may have different permissions. An empty repository, a missing sample or an unsuitable file leaves file access unconfirmed. The check saves the outcome locally without importing repositories or storing file contents.
+
+**Replace token** requires the original GitHub account and clears previous file checks. **Disconnect locally** shows how many repositories will become local-only and how many have another linked credential. An alternate credential may also need an access check. If the token or the impact changes before confirmation, open the preview again. Disconnecting removes the encrypted token and its links while keeping catalogue entries, notes and setup data.
+
+The old token may still work elsewhere after either action. [Review your fine-grained tokens on GitHub](https://github.com/settings/personal-access-tokens) and [delete an unused token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#deleting-a-personal-access-token) when you are ready.
 
 ## Fine-grained GitHub token
 

@@ -6,11 +6,11 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import { verifyDatabase } from "../scripts/sqlite-tools";
 import { openDatabase } from "../src/server/db";
-import { managedBackups, repositories, secrets, vault } from "../src/server/db/schema";
+import { credentials, managedBackups, repositories, secrets, vault } from "../src/server/db/schema";
 import { updateNotice } from "../src/server/db/update";
 import { repositoryNotes } from "../src/server/repository-local";
 import { actualEnvironmentValue, repositorySetup } from "../src/server/setup";
-import { encryptedSecret, vaultEnvelope } from "../src/server/vault";
+import { encryptedSecret, readSecret, vaultEnvelope } from "../src/server/vault";
 import { seedNote, seedRepository } from "../e2e/data";
 import { unwrapKey, wrapKey } from "../src/server/vault/crypto";
 import { makeHistoricalMigrations } from "./support/migrations";
@@ -32,7 +32,11 @@ test("the release upgrades a populated catalogue while keeping notes and vault c
       seedRepository(database, { id: repositoryId, name: "release" });
       seedNote(database, { repositoryId, title: "Existing note", body: "Retain this." });
       legacy.orm.insert(secrets).values(encryptedSecret(key, "environment:var:actual", "fixture actual value", "secret")).run();
+      legacy.orm.insert(secrets).values(encryptedSecret(key, "credential:one:token", "fixture credential", "token")).run();
       legacy.client.exec(`
+        INSERT INTO github_account (id, node_id, login) VALUES ('user', 'node', 'alpha');
+        INSERT INTO github_credential (id, account_id, label, owner_kind, resource_owner, secret_id, validation, validated_at)
+        VALUES ('one', 'user', 'Personal', 'personal', 'alpha', 'token', 'observed', '2026-01-01');
         INSERT INTO environment_profile (id, repository_id, label) VALUES ('profile', 'release', 'Development');
         INSERT INTO setup_item (id, profile_id, kind, label, value) VALUES ('item', 'profile', 'runtime', 'Node', '24');
         INSERT INTO environment_variable (id, profile_id, name, example, secret_id) VALUES ('var', 'profile', 'API_KEY', '', 'secret');
@@ -52,6 +56,10 @@ test("the release upgrades a populated catalogue while keeping notes and vault c
       const [profile] = repositorySetup(repositoryId, current.orm);
       expect(profile).toMatchObject({ revision: 1, items: [{ revision: 1, value: "24" }], variables: [{ revision: 1 }] });
       const currentKey = await unwrapKey(passphrase, vaultEnvelope(current.orm)!);
+      expect(current.orm.select().from(credentials).get()).toMatchObject({
+        validation: "observed", validatedAt: "2026-01-01", accessCheck: null,
+      });
+      expect(readSecret(current.orm, currentKey!, "token", "credential:one:token")).toBe("fixture credential");
       expect(actualEnvironmentValue(current.orm, {
         repositoryId, profileId: profile.id, variableId: profile.variables[0].id,
       }, currentKey!)).toBe("fixture actual value");

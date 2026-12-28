@@ -1,14 +1,13 @@
 # GitHub Repository Manager improvements
 
-The initial review covered commit `eae1bdf`. Items 1–5 are complete. Items 6–10 are proposals with acceptance checks.
+The initial review covered commit `eae1bdf`. Items 1–6 are complete. Items 7–10 are proposals with acceptance checks.
 
-**Next priority — explain credential health and the impact of disconnecting.** Show when access was last checked and which repositories would lose their last linked credential.
+**Next priority — warn before the vault locks.** Show when the current session expires and give people time to finish protected edits.
 
 | Suggested order | Improvements | User benefit |
 | --- | --- | --- |
-| Complete | 1–5 | Protect local work, rehearse recovery, preview sync selections and distinguish bulk results |
-| First | 6 | Check access and preview the impact of disconnecting |
-| Next | 7 | Warn before the vault locks |
+| Complete | 1–6 | Protect local work, rehearse recovery, clarify sync results and check credential access |
+| First | 7 | Warn before the vault locks |
 | Then | 8–10 | Reduce repeat work and make failures easier to investigate |
 
 ## Protect local work
@@ -55,13 +54,13 @@ The [bulk report](README.md#read-bulk-results-and-retry) separates **This run** 
 
 **Verified** — [Unit tests](tests/sync.test.ts) retried two of ten repositories, kept all ten in the broader view and confirmed that deferred credentials received no early requests. [Browser tests](e2e/bulk-sync.spec.ts) covered switching views, local retry times, restart, and reconnecting without resubmitting. [Pagination tests](e2e/catalogue-organization.spec.ts) checked totals across 120 results.
 
-### 6. Explain credential health and the impact of disconnecting
+### 6. Explain credential health and the impact of disconnecting ✅
 
-Use the validation time already returned by the [credentials service](src/server/github/credentials.ts) on [Connections](src/app/connections/page.tsx). Add **Check access** for a user-initiated check and distinguish a successful listing from a successful file read. Before disconnection, count repositories that would lose their last credential and those with another option.
+[Connections](README.md#check-access-or-disconnect-a-credential) shows the last check in local time. **Check access** reports repository listing and a sample file read separately. The [credentials service](src/server/github/credentials.ts) checks the saved GitHub identity and discards results if the credential changes during the check.
 
-After replacement or disconnection, explain that the old token may still work elsewhere. Link to [GitHub token management](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#deleting-a-personal-access-token) so the user can review it. Restore keyboard focus to the next credential or the section heading when a row disappears.
+**Disconnect locally** counts repositories that would become local-only and those with another credential. Confirmation rechecks the impact. Replacement and disconnection notices link to [GitHub token management](https://github.com/settings/personal-access-tokens) because the old token may still work elsewhere.
 
-**Acceptance check** — Disconnect a credential linked to one exclusive and one shared repository. The dialog predicts one local-only repository. The result is announced once, focus stays usable, and both repositories retain their notes.
+**Verified** — [Browser tests](e2e/credential-management.spec.ts) disconnected a credential linked to two repositories. The dialog correctly predicted that one would become local-only and one would keep another credential. Both kept their notes. A single status message appeared and focus moved to the next credential or heading. [Unit tests](tests/credentials.test.ts) covered stale confirmations, concurrent replacement and rate limits. The [upgrade test](tests/release.test.ts) preserved an existing token and its validation time.
 
 ### 7. Warn before the vault locks
 

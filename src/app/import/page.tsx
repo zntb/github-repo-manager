@@ -11,7 +11,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import type { DiscoveryEntry } from "@/lib/repository";
 import { localApi } from "../client-http";
-import type { Connection } from "../connections/page";
+import type { Connection } from "@/lib/credentials";
 
 interface PageResult { entries: DiscoveryEntry[]; next: number | null }
 interface ImportResult { saved: string[]; errors: Array<{ nodeId: string; message: string }> }

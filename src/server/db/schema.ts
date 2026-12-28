@@ -2,6 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { blob, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { ForkParent, RemoteRepository } from "../../lib/repository";
+import type { AccessCheck } from "../../lib/credentials";
 import type { Detection, PrimaryStack, StackEvidence, StackTag } from "../../lib/stack";
 import type { BulkItemResult, BulkMode, BulkPauseReason, BulkPhase, BulkStatus, CommitState, SyncFailureCode, SyncStatus } from "../../lib/sync";
 
@@ -43,6 +44,7 @@ export const credentials = sqliteTable("github_credential", {
   revision: integer().notNull().default(1),
   validation: text().notNull(),
   validatedAt: text("validated_at").notNull(),
+  accessCheck: text("access_check", { mode: "json" }).$type<AccessCheck>(),
   rateLimitedUntil: integer("rate_limited_until"),
 }, (table) => [
   index("credential_account").on(table.accountId),

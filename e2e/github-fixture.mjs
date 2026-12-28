@@ -99,6 +99,7 @@ export function installGitHubFixture() {
             { name: "tsconfig.json", path: "tsconfig.json", type: "file", size: 20 },
           ]);
         }
+        if (state.denyFile) return Response.json({}, { status: 403 });
         if (url.pathname.endsWith("/contents/package.json")) return Response.json({
           path: "package.json", type: "file", size: content.length, encoding: "base64", content: content.toString("base64"),
         });

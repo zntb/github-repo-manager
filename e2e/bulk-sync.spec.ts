@@ -99,7 +99,9 @@ test("a disconnected account invalidates an all-accounts preview before any sync
   const panel = page.getByRole("region", { name: "Bulk sync" });
   const preview = panel.getByRole("group", { name: "Sync selection" });
   await expect(preview).toContainText("2 accounts · 2 credentials · 0 linked repositories");
-  await fixturePost(page.request, app.origin, "/api/credentials", { action: "disconnect", credentialId: alpha });
+  const { version } = await fixturePost<{ version: string }>(page.request, app.origin, "/api/credentials",
+    { action: "previewDisconnect", credentialId: alpha });
+  await fixturePost(page.request, app.origin, "/api/credentials", { action: "disconnect", credentialId: alpha, version });
   const discover = panel.getByRole("button", { name: "Discover and sync all connections" });
   await discover.click();
   await expect(panel.getByRole("alert")).toContainText("Review the sync selection");

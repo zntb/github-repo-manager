@@ -7,35 +7,62 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ConfirmDialog } from "../confirm-dialog";
 import { PostForm } from "../post-form";
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { Connection, DisconnectPreview } from "@/lib/credentials";
+import { syncFailureCause } from "@/lib/sync";
 import { localApi } from "../client-http";
+import { LocalTime } from "../local-time";
 
-export interface Connection {
-  id: string;
-  label: string;
-  login: string;
-  ownerKind: "personal" | "organization";
-  resourceOwner: string;
-  validation: string;
+function accessSummary(connection: Connection) {
+  const check = connection.accessCheck;
+  if (!check) return "File access has not been checked.";
+  switch (check.status) {
+    case "read": return `File read confirmed for ${check.repository} (${check.file}).`;
+    case "empty": return `File access unconfirmed. ${check.repository} is empty.`;
+    case "no-file": return `File access unconfirmed. No suitable project file was found in ${check.repository}.`;
+    case "no-sample": return "File access unconfirmed. No repository for this owner appeared on the first page.";
+    case "failed": return `${check.repository ? `File access unconfirmed for ${check.repository}.` : "Access check failed."} ${syncFailureCause(check.code)}`;
+  }
 }
 
-type Notice = { rowId?: string; status: "success" | "error"; message: string };
+function impactText({ localOnly, shared }: DisconnectPreview) {
+  const count = (n: number) => `${n} ${n === 1 ? "repository" : "repositories"}`;
+  return `${count(localOnly)} will become local-only. ${count(shared)} will keep another linked credential. ` +
+    "This removes the saved token from this app. All catalogue entries and notes are kept.";
+}
+
+type Notice = { rowId?: string; status: "success" | "error"; message: string; reviewToken?: boolean; checkResult?: boolean };
 
 function CredentialNotice({ notice }: { notice: Notice }) {
   const failed = notice.status === "error";
   return (
     <Alert role={failed ? "alert" : "status"} variant={failed ? "destructive" : "default"}>
-      <AlertDescription>{notice.message}</AlertDescription>
+      <AlertDescription>
+        <p>{notice.message}</p>
+        {notice.reviewToken && <p>The old token may still work elsewhere.{" "}
+          <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener noreferrer">
+            Review tokens on GitHub
+          </a> and delete it if you no longer need it.</p>}
+      </AlertDescription>
     </Alert>
   );
 }
 
 export default function ConnectionsPage() {
   const [connections, setConnections] = useState<Connection[]>();
-  const [pending, setPending] = useState(false);
+  const [busy, setBusy] = useState<"connect" | "preview" | "replace" | "disconnect" | "check">();
+  const pending = Boolean(busy);
   const [notice, setNotice] = useState<Notice>();
   const [replacing, setReplacing] = useState<string>();
-  const [disconnecting, setDisconnecting] = useState<Connection>();
+  const [disconnecting, setDisconnecting] = useState<{ connection: Connection; preview: DisconnectPreview }>();
+  const [checking, setChecking] = useState<string>();
+  const focusAfter = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (pending || focusAfter.current === null) return;
+    (document.getElementById(`check-${focusAfter.current}`) ?? document.getElementById("saved-credentials"))?.focus();
+    focusAfter.current = null;
+  }, [connections, pending]);
 
   useEffect(() => {
     localApi<Connection[]>("/api/credentials").then(setConnections)
@@ -48,7 +75,7 @@ export default function ConnectionsPage() {
     const fields = Object.fromEntries(new FormData(form));
     const token = form.elements.namedItem("token");
     if (token instanceof HTMLInputElement) token.value = "";
-    setPending(true);
+    setBusy("connect");
     setNotice(undefined);
     try {
       setConnections(await localApi<Connection[]>("/api/credentials", fields));
@@ -56,45 +83,88 @@ export default function ConnectionsPage() {
     } catch (error) {
       setNotice({ status: "error", message: error instanceof Error ? error.message : "The credential could not be saved." });
     } finally {
-      setPending(false);
+      setBusy(undefined);
     }
   }
 
-  async function manage(connection: Connection, fields: { action: "replace"; token: FormDataEntryValue | null } | { action: "disconnect" }) {
-    setPending(true);
+  async function previewDisconnect(connection: Connection) {
+    setBusy("preview");
+    setNotice(undefined);
+    try {
+      const preview = await localApi<DisconnectPreview>("/api/credentials", {
+        action: "previewDisconnect", credentialId: connection.id,
+      });
+      setDisconnecting({ connection, preview });
+    } catch (error) {
+      setNotice({ rowId: connection.id, status: "error", message: error instanceof Error ? error.message : "Could not load the disconnect preview." });
+    } finally { setBusy(undefined); }
+  }
+
+  async function manage(connection: Connection, fields: { action: "replace"; token: FormDataEntryValue | null }
+    | { action: "disconnect"; version: string } | { action: "check" }) {
+    setBusy(fields.action);
     setNotice(undefined);
     const replace = fields.action === "replace";
-    const rowId = replace ? connection.id : undefined;
+    const check = fields.action === "check";
+    if (check) {
+      setChecking(connection.id);
+      focusAfter.current = connection.id;
+    }
+    const rowId = replace || check ? connection.id : undefined;
     try {
-      setConnections(await localApi<Connection[]>("/api/credentials", { ...fields, credentialId: connection.id }));
+      const updated = await localApi<Connection[]>("/api/credentials", { ...fields, credentialId: connection.id });
+      setConnections(updated);
+      if (check) {
+        const checked = updated.find(row => row.id === connection.id);
+        if (!checked) throw new Error("The credential is no longer available.");
+        const failed = checked.accessCheck?.status === "failed";
+        setNotice({ rowId, status: failed ? "error" : "success", message: accessSummary(checked), checkResult: true });
+        return;
+      }
       setReplacing(undefined);
+      if (!replace) {
+        const index = connections?.findIndex(row => row.id === connection.id) ?? -1;
+        focusAfter.current = updated[index]?.id ?? "";
+      }
       setNotice({
-        rowId, status: "success",
+        rowId, status: "success", reviewToken: true,
         message: replace ? "Token replaced successfully." : `${connection.label} disconnected locally.`,
       });
     } catch (error) {
-      const failure = replace ? "Token replacement failed." : `Could not disconnect ${connection.label} locally.`;
+      const failure = check ? "Access check failed." : replace ? "Token replacement failed." : `Could not disconnect ${connection.label} locally.`;
       setNotice({ rowId, status: "error", message: error instanceof Error ? `${failure} ${error.message}` : failure });
-    } finally { setPending(false); }
+    } finally { setChecking(undefined); setBusy(undefined); }
   }
 
   return (
     <>
       <h1>GitHub connections</h1>
       <section className="panel" aria-labelledby="saved-credentials">
-        <h2 id="saved-credentials">Saved credentials</h2>
+        <h2 id="saved-credentials" tabIndex={-1}>Saved credentials</h2>
+        <p className="mb-3 text-sm text-muted-foreground">Unlock the <Link href="/vault">vault</Link> to check access.
+          A check lists repositories and tries one small project file in one repository. Other repositories may have different permissions.</p>
         {notice && !notice.rowId && <CredentialNotice notice={notice} />}
-        {!connections ? <p role="status">Loading credentials…</p> : connections.length === 0 ? <p>No credentials saved.</p> : (
+        {!connections ? !notice && <p role="status">Loading credentials…</p> : connections.length === 0 ? <p>No credentials saved.</p> : (
           <ul className="record-list">
             {connections.map((connection) => (
               <li key={connection.id}>
-                <strong>{connection.label}</strong>
-                <span>{connection.login} · {connection.resourceOwner} ({connection.ownerKind})</span>
-                <span>{connection.validation === "empty" ? "No repositories returned during validation" : "Discovery access observed"}</span>
+                <div className="grid min-w-0 flex-1 basis-72 gap-1">
+                  <strong>{connection.label}</strong>
+                  <span>@{connection.login} · {connection.resourceOwner} ({connection.ownerKind})</span>
+                  <span>Last checked <LocalTime value={connection.validatedAt} /></span>
+                  <span>{connection.validation === "empty" ? "Repository listing succeeded but returned no repositories."
+                    : connection.validation === "observed" ? "Repository listing succeeded." : "Repository listing unconfirmed."}</span>
+                  {(!notice?.checkResult || notice.rowId !== connection.id) && <span>{accessSummary(connection)}</span>}
+                  {connection.rateLimitedUntil && <span>Rate limit reset <LocalTime value={connection.rateLimitedUntil} /></span>}
+                </div>
+                <Button id={`check-${connection.id}`} type="button" variant="outline" disabled={pending}
+                  onClick={() => void manage(connection, { action: "check" })}>
+                  {checking === connection.id ? "Checking access…" : "Check access"}
+                </Button>
                 <Button type="button" variant="outline" disabled={pending}
                   onClick={() => { setNotice(undefined); setReplacing(connection.id); }}>Replace token</Button>
                 <Button type="button" variant="outline" disabled={pending}
-                  onClick={() => { setNotice(undefined); setDisconnecting(connection); }}>Disconnect locally</Button>
+                  onClick={() => void previewDisconnect(connection)}>Disconnect locally</Button>
                 {replacing === connection.id && <PostForm className="inline-actions" autoComplete="off" onSubmit={(event) => {
                   event.preventDefault();
                   const form = event.currentTarget;
@@ -129,15 +199,15 @@ export default function ConnectionsPage() {
           <Input id="resource-owner" name="resourceOwner" required maxLength={100} />
           <label htmlFor="github-token">Fine-grained GitHub token</label>
           <Input id="github-token" name="token" autoComplete="off" type="password" required maxLength={500} />
-          <Button type="submit" disabled={pending}>{pending ? "Checking credential…" : "Connect credential"}</Button>
+          <Button type="submit" disabled={pending}>{busy === "connect" ? "Checking credential…" : "Connect credential"}</Button>
         </PostForm>
       </section>
       <ConfirmDialog open={Boolean(disconnecting)} destructive confirmLabel="Disconnect locally"
         onOpenChange={(open) => { if (!open) setDisconnecting(undefined); }}
-        title={`Disconnect ${disconnecting?.label ?? "this credential"}?`}
-        description="The local token is removed. Existing catalogue entries are kept."
+        title={`Disconnect ${disconnecting?.connection.label ?? "this credential"}?`}
+        description={disconnecting ? impactText(disconnecting.preview) : ""}
         onConfirm={() => {
-          if (disconnecting) void manage(disconnecting, { action: "disconnect" });
+          if (disconnecting) void manage(disconnecting.connection, { action: "disconnect", version: disconnecting.preview.version });
         }} />
     </>
   );

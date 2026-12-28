@@ -32,6 +32,12 @@ Send the revision that the editor opened with each update or delete. In the same
 
 Use the [two-tab tests](e2e/edit-conflicts.spec.ts) to check stale saves, deletes, and draft recovery. Only a conflict tagged `stale` should trigger version review. Keep actual environment values out of errors and comparisons.
 
+### Changes to credential checks and disconnection
+
+Keep the [access check](src/server/github/credentials.ts) scoped to the saved credential and its resource owner. Verify identity before listing, honor credential cooldowns and check the vault session before each read. Only a verified file response can confirm file access. Keep token bytes, file contents and raw GitHub errors out of stored results and API responses.
+
+The Connections page posts `previewDisconnect` to `/api/credentials`, then includes the returned `version` with `disconnect`. Recheck the affected repositories and token revision in the deletion transaction. The [credential tests](tests/credentials.test.ts) and [browser checks](e2e/credential-management.spec.ts) cover stale previews, token replacement, retained notes and keyboard focus.
+
 ### Changes to bulk sync
 
 The [selection query](src/server/github/sync-selection.ts) groups credentials and repository links by GitHub account. The [preview](src/lib/sync-selection.ts) counts shared repositories once. Keep the query independent of catalogue filters and pagination. Validate the preview inside the transaction that creates the run, before replacing the previous report. Preserve the saved account IDs through discovery, fallback requests, and resume.

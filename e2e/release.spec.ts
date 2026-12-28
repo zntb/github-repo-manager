@@ -14,7 +14,8 @@ test("connects, previews, imports, annotates, and resyncs without losing local e
   await page.getByLabel("Resource owner").fill("alpha");
   await page.getByLabel("Fine-grained GitHub token").fill("github_pat_fixture_alpha");
   await page.getByRole("button", { name: "Connect credential" }).click();
-  await expect(page.getByText("Discovery access observed")).toBeVisible();
+  await expect(page.getByText("Repository listing succeeded.")).toBeVisible();
+  await expect(page.getByText("File access has not been checked.")).toBeVisible();
 
   await page.getByRole("link", { name: "Import", exact: true }).click();
   await page.getByRole("button", { name: "Discover repositories" }).click();
