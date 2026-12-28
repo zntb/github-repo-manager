@@ -22,18 +22,26 @@ test("note operations validate input, track edit times, and remove dependents at
     expect(() => repositoryLocalAction(orm, { action: "saveNote", repositoryId, title: " ", body: "" })).toThrow(/title/);
     repositoryLocalAction(orm, { action: "saveNote", repositoryId, title: "Draft", body: "<markup>" }, "2026-01-01");
     const [note] = repositoryNotes(repositoryId, orm);
-    repositoryLocalAction(orm, { action: "saveNote", repositoryId, noteId: note.id, title: "Updated", body: "Plain" }, "2026-02-01");
+    const change = { action: "saveNote", repositoryId, noteId: note.id, revision: note.revision, title: "Updated", body: "Plain" };
+    repositoryLocalAction(orm, change, "2026-02-01");
+    expect(() => repositoryLocalAction(orm, { ...change, body: "Older draft" }, "2026-02-01")).toThrow(/another tab/);
+    expect(() => repositoryLocalAction(orm, { ...change, action: "deleteNote" })).toThrow(/another tab/);
+    for (const revision of [undefined, 0, "2", 1.5, null]) {
+      expect(() => repositoryLocalAction(orm, { ...change, revision })).toThrow(/valid revision/);
+    }
     expect(repositoryNotes(repositoryId, orm)).toMatchObject([
-      { title: "Updated", body: "Plain", createdAt: "2026-01-01", updatedAt: "2026-02-01" },
+      { title: "Updated", body: "Plain", revision: 2, createdAt: "2026-01-01", updatedAt: "2026-02-01" },
     ]);
     expect(orm.select().from(repositories).get()?.localEditedAt).toBe("2026-02-01");
     expect(() => repositoryLocalAction(orm, { action: "remove", repositoryId })).toThrow(/Confirm/);
+    const remove = { action: "remove", repositoryId, confirm: "alpha/test", revision: 3 };
+    expect(() => repositoryLocalAction(orm, { ...remove, revision: 2 })).toThrow(/another tab/);
     client.exec("CREATE TRIGGER reject_note_deletion BEFORE DELETE ON repository_note BEGIN SELECT RAISE(ABORT, 'fixture failure'); END");
-    expect(() => repositoryLocalAction(orm, { action: "remove", repositoryId, confirm: "alpha/test" })).toThrow(/fixture failure/);
+    expect(() => repositoryLocalAction(orm, remove)).toThrow(/fixture failure/);
     expect(orm.select().from(repositoryCredentials).all()).toHaveLength(1);
     expect(repositoryNotes(repositoryId, orm)).toHaveLength(1);
     client.exec("DROP TRIGGER reject_note_deletion");
-    repositoryLocalAction(orm, { action: "remove", repositoryId, confirm: "alpha/test" });
+    repositoryLocalAction(orm, remove);
     expect(repositoryNotes(repositoryId, orm)).toHaveLength(0);
     expect(orm.select().from(repositoryCredentials).all()).toHaveLength(0);
     expect(orm.select().from(credentials).all()).toHaveLength(1);

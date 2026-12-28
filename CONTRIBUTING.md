@@ -20,6 +20,12 @@ Keep [the upgrade snapshot helper](scripts/update-snapshot.mjs), [SQLite tools](
 
 Use [the upgrade tests](tests/update-backup.test.ts) to check vault recovery, committed data in the write-ahead log, and preservation of the old schema when a backup fails. The [browser tests](e2e/backup.spec.ts) exercise both retry destinations and check that visiting Recovery or querying health cannot resume a paused upgrade.
 
+### Changes to notes and setup
+
+Send the revision that the editor opened with each update or delete. In the same immediate SQLite transaction, check it with [`checkRevision`](src/server/repository-local.ts), apply the write, and advance the affected revisions. A change to a variable’s actual value advances the variable revision. Changes to child records also advance the parent revision so that an earlier deletion request cannot remove new work.
+
+Use the [two-tab tests](e2e/edit-conflicts.spec.ts) to check stale saves, deletes, and draft recovery. Only a conflict tagged `stale` should trigger version review. Keep actual environment values out of errors and comparisons.
+
 ## Open a pull request
 
 Keep the change focused. Explain the problem, what you changed, and how you verified it. Link relevant issues and include screenshots for visible changes when they help reviewers. Update the documentation when behavior or setup changes. Contributions are licensed under the project's [MIT License](LICENSE).

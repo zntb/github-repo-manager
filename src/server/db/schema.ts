@@ -66,6 +66,7 @@ export const repositories = sqliteTable("repository", {
   githubUpdatedAt: text("github_updated_at"),
   githubPushedAt: text("github_pushed_at"),
   localEditedAt: text("local_edited_at"),
+  localRevision: integer("local_revision").notNull().default(1),
 }, (table) => [
   check("repository_visibility", sql`${table.visibility} in ('public', 'private', 'internal')`),
 ]);
@@ -97,6 +98,7 @@ export const repositoryCredentials = sqliteTable("repository_credential", {
 ]);
 
 export const notes = sqliteTable("repository_note", {
+  revision: integer().notNull().default(1),
   id: text().primaryKey().notNull(),
   repositoryId: text("repository_id").notNull().references(() => repositories.id, { onDelete: "cascade" }),
   title: text().notNull(),
@@ -106,12 +108,14 @@ export const notes = sqliteTable("repository_note", {
 }, (table) => [index("note_repository").on(table.repositoryId)]);
 
 export const profiles = sqliteTable("environment_profile", {
+  revision: integer().notNull().default(1),
   id: text().primaryKey().notNull(),
   repositoryId: text("repository_id").notNull().references(() => repositories.id, { onDelete: "cascade" }),
   label: text().notNull(),
 }, (table) => [uniqueIndex("unique_profile_label").on(table.repositoryId, table.label)]);
 
 export const setupItems = sqliteTable("setup_item", {
+  revision: integer().notNull().default(1),
   id: text().primaryKey().notNull(),
   profileId: text("profile_id").notNull().references(() => profiles.id, { onDelete: "cascade" }),
   kind: text({ enum: ["install", "develop", "runtime"] }).notNull(),
@@ -123,6 +127,7 @@ export const setupItems = sqliteTable("setup_item", {
 ]);
 
 export const variables = sqliteTable("environment_variable", {
+  revision: integer().notNull().default(1),
   id: text().primaryKey().notNull(),
   profileId: text("profile_id").notNull().references(() => profiles.id, { onDelete: "cascade" }),
   name: text().notNull(),

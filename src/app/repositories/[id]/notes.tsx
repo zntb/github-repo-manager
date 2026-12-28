@@ -8,13 +8,21 @@ import { DraftForm } from "../../draft-form";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Note } from "@/lib/notes";
-import { localApi } from "../../client-http";
+import { LocalApiError, localApi } from "../../client-http";
+import { EditConflict } from "./edit-conflict";
 
 export function RepositoryNotes({ repositoryId, notes }: { repositoryId: string; notes: Note[] }) {
   const router = useRouter();
   const [editing, setEditing] = useState<Note | "new">();
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
+  const latest = editing && editing !== "new" ? notes.find(note => note.id === editing.id) : undefined;
+  const conflict = editing && editing !== "new" && latest?.revision !== editing.revision;
+
+  function edit(note?: Note | "new") {
+    setMessage("");
+    setEditing(note);
+  }
 
   async function mutate(fields: Record<string, unknown>) {
     setPending(true);
@@ -25,7 +33,10 @@ export function RepositoryNotes({ repositoryId, notes }: { repositoryId: string;
       router.refresh();
       return true;
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "The note could not be saved.");
+      if (error instanceof LocalApiError && error.code === "stale") {
+        if (fields.action === "deleteNote") setMessage(error.message);
+        router.refresh();
+      } else setMessage(error instanceof Error ? error.message : "The note could not be saved.");
       return false;
     } finally { setPending(false); }
   }
@@ -34,18 +45,22 @@ export function RepositoryNotes({ repositoryId, notes }: { repositoryId: string;
     <section className="panel" aria-labelledby="notes-heading">
       <div className="section-heading">
         <h2 id="notes-heading">Notes</h2>
-        <Button type="button" disabled={pending || Boolean(editing)} onClick={() => setEditing("new")}>Add note</Button>
+        <Button type="button" disabled={pending || Boolean(editing)} onClick={() => edit("new")}>Add note</Button>
       </div>
-      {editing && <DraftForm className="form-stack note-form" key={editing === "new" ? "new" : editing.id}
+      {editing && <DraftForm className="form-stack note-form" key={editing === "new" ? "new" : `${editing.id}-${editing.revision}`}
         initial={{ title: editing === "new" ? "" : editing.title, body: editing === "new" ? "" : editing.body }}
-        save={fields => mutate({ action: "saveNote", ...fields, noteId: editing === "new" ? undefined : editing.id })}
-        onCancel={() => setEditing(undefined)}>
+        save={(fields, submitter) => editing === "new" || submitter === "copy"
+          ? mutate({ action: "saveNote", ...fields })
+          : mutate({ action: "saveNote", ...fields, noteId: editing.id, revision: editing.revision })}
+        onCancel={() => edit()}>
         <label htmlFor="note-title">Note title</label>
         <Input id="note-title" name="title" defaultValue={editing === "new" ? "" : editing.title} maxLength={160} required />
         <label htmlFor="note-body">Note body</label>
         <Textarea id="note-body" name="body" defaultValue={editing === "new" ? "" : editing.body} rows={6} maxLength={65_536} />
-        <div className="inline-actions"><Button type="submit" disabled={pending}>Save note</Button>
-          <Button type="button" variant="outline" disabled={pending} onClick={() => setEditing(undefined)}>Cancel</Button></div>
+        {conflict && <EditConflict copyNote load={() => edit(latest)}
+          saved={latest && <><h3>{latest.title}</h3><p className="plain-text">{latest.body}</p></>} />}
+        <div className="inline-actions">{!conflict && <Button type="submit" disabled={pending}>Save note</Button>}
+          <Button type="button" variant="outline" disabled={pending} onClick={() => edit()}>Cancel</Button></div>
       </DraftForm>}
       {message && <Alert><AlertDescription>{message}</AlertDescription></Alert>}
       {notes.length === 0 ? <p>No notes yet.</p> : notes.map(note => (
@@ -54,9 +69,9 @@ export function RepositoryNotes({ repositoryId, notes }: { repositoryId: string;
           <p className="plain-text">{note.body}</p>
           <p className="note-date">Updated <time dateTime={note.updatedAt}>{new Date(note.updatedAt).toLocaleString()}</time></p>
           <div className="inline-actions">
-            <Button type="button" variant="outline" disabled={pending || Boolean(editing)} onClick={() => setEditing(note)}>Edit note</Button>
+            <Button type="button" variant="outline" disabled={pending || Boolean(editing)} onClick={() => edit(note)}>Edit note</Button>
             <Button type="button" variant="outline" disabled={pending || Boolean(editing)}
-              onClick={() => mutate({ action: "deleteNote", noteId: note.id })}>Delete note</Button>
+              onClick={() => mutate({ action: "deleteNote", noteId: note.id, revision: note.revision })}>Delete note</Button>
           </div>
         </article>
       ))}
@@ -64,9 +79,9 @@ export function RepositoryNotes({ repositoryId, notes }: { repositoryId: string;
   );
 }
 
-export function RemoveRepository({ repositoryId, fullName }: { repositoryId: string; fullName: string }) {
+export function RemoveRepository({ repositoryId, fullName, revision }: { repositoryId: string; fullName: string; revision: number }) {
   const router = useRouter();
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState<number>();
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -74,11 +89,15 @@ export function RemoveRepository({ repositoryId, fullName }: { repositoryId: str
     setPending(true);
     setMessage("");
     try {
-      await localApi("/api/repositories", { action: "remove", repositoryId, confirm: fullName });
+      await localApi("/api/repositories", { action: "remove", repositoryId, confirm: fullName, revision: confirm });
       router.replace("/");
       router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "The repository could not be removed.");
+      if (error instanceof LocalApiError && error.code === "stale") {
+        setConfirm(undefined);
+        router.refresh();
+      }
     } finally { setPending(false); }
   }
 
@@ -90,10 +109,10 @@ export function RemoveRepository({ repositoryId, fullName }: { repositoryId: str
           <p>This deletes the local catalogue entry and its notes and settings.</p>
           <div className="inline-actions">
             <Button type="button" variant="destructive" disabled={pending} onClick={remove}>Confirm local removal</Button>
-            <Button type="button" variant="outline" disabled={pending} onClick={() => setConfirm(false)}>Cancel</Button>
+            <Button type="button" variant="outline" disabled={pending} onClick={() => setConfirm(undefined)}>Cancel</Button>
           </div>
         </>
-      ) : <Button type="button" variant="outline" onClick={() => setConfirm(true)}>Remove from catalogue</Button>}
+      ) : <Button type="button" variant="outline" onClick={() => { setMessage(""); setConfirm(revision); }}>Remove from catalogue</Button>}
       {message && <Alert><AlertDescription>{message}</AlertDescription></Alert>}
     </section>
   );

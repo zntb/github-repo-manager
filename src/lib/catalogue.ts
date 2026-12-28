@@ -19,6 +19,7 @@ const freshnessWindow = 7 * 24 * 60 * 60 * 1000;
 export interface CatalogueEntry extends RemoteRepository {
   id: string;
   localEditedAt: string | null;
+  localRevision: number;
   primary: string;
   tags: string[];
   favorite: boolean;

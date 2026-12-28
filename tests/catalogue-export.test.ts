@@ -8,7 +8,7 @@ const entry: CatalogueEntry = {
   id: "local", nodeId: "stable", name: "core", fullName: "alpha/core", owner: "alpha",
   visibility: "private", webUrl: "https://github.com/alpha/core", archived: false, fork: false,
   defaultBranch: "main", githubCreatedAt: "2025-01-01T10:00:00.000Z", githubUpdatedAt: "2026-12-08T09:00:00.000Z",
-  githubPushedAt: null, description: "Fixture, with \"quotes\"", localEditedAt: null, primary: "Next.js",
+  githubPushedAt: null, description: "Fixture, with \"quotes\"", localEditedAt: null, localRevision: 1, primary: "Next.js",
   tags: ["Next.js", "TypeScript"], favorite: true, personalTags: ["work stuff"],
   access: "observed", syncStatus: "complete", lastCompleteSyncAt: "2026-12-09T08:00:00.000Z",
   latestSync: { repositoryId: "local", status: "complete", message: "Synced.", attemptedAt: "2026-12-09T08:00:00.000Z" },

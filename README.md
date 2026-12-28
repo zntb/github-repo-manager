@@ -171,6 +171,17 @@ An unlock session that expires also hides the values. The open page checks the v
 
 Forms compare every field they show with the saved values. When they differ, the form shows **Unsaved changes**, and the app asks before you leave the page or open a link. This includes fields that appear after the form opens. A saved or reset form starts a new baseline.
 
+### Editing in two tabs
+
+When you save a note, profile name, command, runtime version, or environment variable, the app checks whether the saved version has changed since you started editing. If another tab saved first, its changes stay intact and your draft stays open.
+
+- **Compare changes** shows the saved version below your draft. Copy any text you want to keep before choosing **Load latest**, which replaces the draft. You can then edit and save the current version.
+- **Save as new note** keeps your draft as a separate note. This also works if another tab deleted the original.
+- If a setup profile or entry was deleted, copy your draft before reloading. The app cannot save changes to a deleted entry.
+- Actual environment values never appear in comparisons. If a replacement conflicts, choose **Set actual value** and enter it again. The vault must remain unlocked to edit setup data.
+
+If a record changed before you could delete it, review the latest version and select delete again. Changes within a profile also invalidate an older request to delete that profile. Local edits invalidate an earlier confirmation to remove the repository from the catalogue.
+
 ## Keyboard shortcuts
 
 - Press `/` on the catalogue to move to the **Search** field and select its text. The shortcut does nothing while you type in another field.

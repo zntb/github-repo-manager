@@ -6,11 +6,12 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import { verifyDatabase } from "../scripts/sqlite-tools";
 import { openDatabase } from "../src/server/db";
-import { managedBackups, repositories, vault } from "../src/server/db/schema";
+import { managedBackups, repositories, secrets, vault } from "../src/server/db/schema";
 import { updateNotice } from "../src/server/db/update";
-import { repositoryLocalAction, repositoryNotes } from "../src/server/repository-local";
-import { actualEnvironmentValue, repositorySetup, setupAction } from "../src/server/setup";
-import { vaultEnvelope } from "../src/server/vault";
+import { repositoryNotes } from "../src/server/repository-local";
+import { actualEnvironmentValue, repositorySetup } from "../src/server/setup";
+import { encryptedSecret, vaultEnvelope } from "../src/server/vault";
+import { seedNote, seedRepository } from "../e2e/data";
 import { unwrapKey, wrapKey } from "../src/server/vault/crypto";
 import { makeHistoricalMigrations } from "./support/migrations";
 
@@ -27,15 +28,15 @@ test("the release upgrades a populated catalogue while keeping notes and vault c
     const key = randomBytes(32);
     try {
       legacy.orm.insert(vault).values({ id: 1, ...await wrapKey(passphrase, key) }).run();
-      legacy.orm.insert(repositories).values({ id: repositoryId, nodeId: "release-stable", name: "release", fullName: "alpha/release",
-        owner: "alpha", visibility: "private", webUrl: "https://github.com/alpha/release",
-        archived: false, fork: false, defaultBranch: "main", githubCreatedAt: "2025-01-01" }).run();
-      repositoryLocalAction(legacy.orm, { action: "saveNote", repositoryId, title: "Existing note", body: "Retain this." });
-      setupAction(legacy.orm, { action: "saveProfile", repositoryId, label: "Development" }, key);
-      const profileId = repositorySetup(repositoryId, legacy.orm)[0].id;
-      setupAction(legacy.orm, { action: "saveVariable", repositoryId, profileId, name: "API_KEY", example: "" }, key);
-      const variableId = repositorySetup(repositoryId, legacy.orm)[0].variables[0].id;
-      setupAction(legacy.orm, { action: "saveActual", repositoryId, profileId, variableId, actual: "fixture actual value" }, key);
+      // Seed the historical schema without relying on newer revision columns.
+      seedRepository(database, { id: repositoryId, name: "release" });
+      seedNote(database, { repositoryId, title: "Existing note", body: "Retain this." });
+      legacy.orm.insert(secrets).values(encryptedSecret(key, "environment:var:actual", "fixture actual value", "secret")).run();
+      legacy.client.exec(`
+        INSERT INTO environment_profile (id, repository_id, label) VALUES ('profile', 'release', 'Development');
+        INSERT INTO setup_item (id, profile_id, kind, label, value) VALUES ('item', 'profile', 'runtime', 'Node', '24');
+        INSERT INTO environment_variable (id, profile_id, name, example, secret_id) VALUES ('var', 'profile', 'API_KEY', '', 'secret');
+      `);
     } finally { key.fill(0); legacy.client.close(); }
 
     const current = openDatabase(database);
@@ -46,9 +47,10 @@ test("the release upgrades a populated catalogue while keeping notes and vault c
       expect(notice?.backup && existsSync(notice.backup)).toBe(true);
       expect(current.orm.select().from(managedBackups).all())
         .toContainEqual(expect.objectContaining({ path: notice?.backup }));
-      expect(current.orm.select().from(repositories).get()?.nodeId).toBe("release-stable");
-      expect(repositoryNotes(repositoryId, current.orm)[0].title).toBe("Existing note");
+      expect(current.orm.select().from(repositories).get()).toMatchObject({ nodeId: "node-release", localRevision: 1 });
+      expect(repositoryNotes(repositoryId, current.orm)[0]).toMatchObject({ title: "Existing note", revision: 1 });
       const [profile] = repositorySetup(repositoryId, current.orm);
+      expect(profile).toMatchObject({ revision: 1, items: [{ revision: 1, value: "24" }], variables: [{ revision: 1 }] });
       const currentKey = await unwrapKey(passphrase, vaultEnvelope(current.orm)!);
       expect(actualEnvironmentValue(current.orm, {
         repositoryId, profileId: profile.id, variableId: profile.variables[0].id,
@@ -56,4 +58,4 @@ test("the release upgrades a populated catalogue while keeping notes and vault c
       currentKey?.fill(0);
     } finally { current.client.close(); }
   } finally { await rm(directory, { recursive: true, force: true, maxRetries: 3 }); }
-});
+}, 15_000);

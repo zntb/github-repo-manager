@@ -8,7 +8,7 @@ function entry(id: string, overrides: Partial<CatalogueEntry> = {}): CatalogueEn
     id, nodeId: id, name: "same", fullName: `alpha/${id}`, owner: "alpha", description: null,
     visibility: "private", webUrl: `https://github.com/alpha/${id}`, archived: false, fork: false,
     defaultBranch: "main", githubCreatedAt: "2025-01-01", githubUpdatedAt: "2025-01-01", githubPushedAt: null,
-    localEditedAt: null, primary: "Go", tags: ["Go"], access: "observed", syncStatus: "never",
+    localEditedAt: null, localRevision: 1, primary: "Go", tags: ["Go"], access: "observed", syncStatus: "never",
     lastCompleteSyncAt: null, favorite: false, personalTags: [], accounts: [{ id: "local", login: "alpha" }], ...overrides,
   };
 }

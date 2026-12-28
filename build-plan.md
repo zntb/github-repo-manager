@@ -182,3 +182,11 @@ On 2026-12-28, commit `a856597` completed [recommendation 1](recommendations.md)
 Windows checks passed for TypeScript, ESLint, 91 Vitest tests, the production build, startup smoke, and 41 Playwright tests (39 Chromium, one Firefox smoke, one WebKit smoke). The dependency audit reported zero vulnerabilities. The staged diff passed whitespace checks.
 
 The tests restored a vault-only catalogue and a committed note while an older reader remained open. They also confirmed that failed writes and failed verification preserve the prior schema, and that recovery and health requests leave a failed upgrade paused. Linux was not run locally. GitHub tests used fixtures because an authorized live test token and repository were unavailable.
+
+## Conflicting edits in multiple tabs
+
+On 2026-12-28, [recommendation 2](recommendations.md) added revision checks to notes, setup profiles, commands, runtimes, and environment variables. Migration `0016_edit_revisions` gives existing records revision 1. The upgrade test verified that notes, setup data, and encrypted values remain readable.
+
+The [two-tab tests](e2e/edit-conflicts.spec.ts) confirmed that a second save preserves both the first save and the open draft. They covered comparison, loading the latest version, separate note copies, stale deletes, profile renames, and fresh entry after an actual value changed. At a 375-pixel viewport, pressing Enter on **Save as new note** recovered a draft after another tab deleted the original.
+
+Windows checks passed for TypeScript, ESLint, 91 Vitest tests, the production build, startup smoke, and 45 Playwright tests (43 Chromium, one Firefox smoke, one WebKit smoke). The dependency audit reported zero vulnerabilities. The release upgrade test now uses the same 15-second timeout as the backup tests after exceeding five seconds during parallel checks. Linux was not run locally. GitHub tests used fixtures because live credentials and a test repository were unavailable.

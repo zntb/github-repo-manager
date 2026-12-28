@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { Note } from "../lib/notes";
 import { database, type AppDatabase } from "./db";
 import { notes, repositories } from "./db/schema";
@@ -16,11 +16,22 @@ export function requireRepository(db: ReadDB, id: string) {
 }
 
 export function markEdited(db: WriteDB, id: string, time: string) {
-  db.update(repositories).set({ localEditedAt: time }).where(eq(repositories.id, id)).run();
+  db.update(repositories).set({ localEditedAt: time, localRevision: sql`${repositories.localRevision} + 1` })
+    .where(eq(repositories.id, id)).run();
+}
+
+// Call inside an immediate transaction so the revision cannot change before the write.
+export function checkRevision(expected: unknown, current: number, subject: string) {
+  if (typeof expected !== "number" || !Number.isSafeInteger(expected) || expected < 1) {
+    throw new RequestError(400, "A valid revision is required. Reload the page and try again.");
+  }
+  if (expected !== current) {
+    throw new RequestError(409, `${subject} changed in another tab. Review the latest version before trying again.`, "stale");
+  }
 }
 
 export function repositoryNotes(id: string, db = database()): Note[] {
-  return db.select({ id: notes.id, title: notes.title, body: notes.body,
+  return db.select({ id: notes.id, revision: notes.revision, title: notes.title, body: notes.body,
     createdAt: notes.createdAt, updatedAt: notes.updatedAt })
     .from(notes).where(eq(notes.repositoryId, id)).orderBy(desc(notes.updatedAt), notes.id).all();
 }
@@ -32,6 +43,7 @@ export function repositoryLocalAction(db: AppDatabase, fields: Record<string, un
     const repository = requireRepository(tx, repositoryId);
     if (action === "remove") {
       if (fields.confirm !== repository.fullName) throw new RequestError(400, "Confirm the permanent local removal first.");
+      checkRevision(fields.revision, repository.localRevision, "This repository’s local data");
       tx.delete(repositories).where(eq(repositories.id, repositoryId)).run();
       return { removed: true };
     }
@@ -41,6 +53,11 @@ export function repositoryLocalAction(db: AppDatabase, fields: Record<string, un
       throw new RequestError(400, "Select a valid note.");
     }
     const existing = noteId ? and(eq(notes.id, noteId), eq(notes.repositoryId, repositoryId)) : undefined;
+    if (existing) {
+      const current = tx.select({ revision: notes.revision }).from(notes).where(existing).get();
+      if (!current) throw new RequestError(404, "This note no longer exists.", "stale");
+      checkRevision(fields.revision, current.revision, "This note");
+    }
     if (action === "deleteNote") {
       if (!existing || tx.delete(notes).where(existing).run().changes !== 1) throw new RequestError(404, "This note no longer exists.");
     } else {
@@ -51,12 +68,12 @@ export function repositoryLocalAction(db: AppDatabase, fields: Record<string, un
       }
       const values = { title: title.trim(), body, updatedAt: now };
       if (existing) {
-        if (tx.update(notes).set(values).where(existing).run().changes !== 1) throw new RequestError(404, "This note no longer exists.");
+        tx.update(notes).set({ ...values, revision: sql`${notes.revision} + 1` }).where(existing).run();
       } else {
         tx.insert(notes).values({ ...values, id: randomUUID(), repositoryId, createdAt: now }).run();
       }
     }
     markEdited(tx, repositoryId, now);
     return { saved: true };
-  });
+  }, { behavior: "immediate" });
 }

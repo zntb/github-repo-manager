@@ -1,4 +1,5 @@
 export interface Note {
+  revision: number;
   id: string;
   title: string;
   body: string;

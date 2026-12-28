@@ -2,6 +2,7 @@ export const setupKinds = { install: "Installation command", develop: "Developme
 export type SetupKind = keyof typeof setupKinds;
 
 export interface SetupItem {
+  revision: number;
   id: string;
   kind: SetupKind;
   label: string;
@@ -9,6 +10,7 @@ export interface SetupItem {
 }
 
 export interface EnvironmentVariable {
+  revision: number;
   id: string;
   name: string;
   example: string;
@@ -16,6 +18,7 @@ export interface EnvironmentVariable {
 }
 
 export interface SetupProfile {
+  revision: number;
   id: string;
   label: string;
   items: SetupItem[];

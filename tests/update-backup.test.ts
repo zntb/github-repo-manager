@@ -7,9 +7,10 @@ import { expect, test } from "vitest";
 import Database from "better-sqlite3";
 import { restoreDatabase, verifyBackup } from "../scripts/sqlite-tools";
 import { openDatabase } from "../src/server/db";
-import { repositories, vault } from "../src/server/db/schema";
+import { vault } from "../src/server/db/schema";
 import { updateNotice } from "../src/server/db/update";
-import { repositoryLocalAction, repositoryNotes } from "../src/server/repository-local";
+import { repositoryNotes } from "../src/server/repository-local";
+import { seedNote, seedRepository } from "../e2e/data";
 import { vaultEnvelope } from "../src/server/vault";
 import { unwrapKey, wrapKey } from "../src/server/vault/crypto";
 import { makeHistoricalMigrations } from "./support/migrations";
@@ -77,13 +78,11 @@ test("a reader holding an earlier WAL snapshot does not exclude recent committed
   const reader = new Database(path, { readonly: true });
   try {
     old.client.pragma("wal_autocheckpoint = 0");
-    old.orm.insert(repositories).values({ id: "local", nodeId: "test", owner: "alpha", name: "test",
-      fullName: "alpha/test", webUrl: "https://github.com/alpha/test", visibility: "private",
-      archived: false, fork: false, defaultBranch: "main", githubCreatedAt: "2025-01-01" }).run();
+    seedRepository(path, { id: "local", name: "test" });
     reader.exec("BEGIN");
     reader.prepare("SELECT * FROM repository_note").all();
     const body = "Recent committed note still in the WAL";
-    repositoryLocalAction(old.orm, { action: "saveNote", repositoryId: "local", title: "Recent", body });
+    seedNote(path, { repositoryId: "local", title: "Recent", body });
     expect((await readFile(path)).includes(body)).toBe(false);
     expect((await readFile(path + "-wal")).includes(body)).toBe(true);
     openDatabase(path).client.close();

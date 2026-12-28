@@ -1,13 +1,13 @@
 # GitHub Repository Manager improvements
 
-The initial review covered commit `eae1bdf`. Item 1 is complete. Items 2–10 are proposals with acceptance checks.
+The initial review covered commit `eae1bdf`. Items 1 and 2 are complete. Items 3–10 are proposals with acceptance checks.
 
-**Next priority — prevent conflicting edits.** A local note or setup value overwritten in another tab may be impossible to reconstruct from GitHub.
+**Next priority — make older backups easy to verify and restore.** If the newest copy is missing or damaged, users need a way to check an older copy without touching the active catalogue.
 
 | Suggested order | Improvements | User benefit |
 | --- | --- | --- |
-| Complete | 1 | Verify a recoverable snapshot before upgrading |
-| First | 2–3 | Protect local work and make recovery dependable |
+| Complete | 1–2 | Verify snapshots before upgrades and protect edits across tabs |
+| First | 3 | Make recovery dependable when the latest backup fails |
 | Next | 4–7 | Make sync, connection changes, and vault expiry predictable |
 | Then | 8–10 | Reduce repeat work and make failures easier to investigate |
 
@@ -21,13 +21,13 @@ Creation or verification failure pauses the upgrade. [Recovery](README.md#before
 
 **Verified** — [Unit tests](tests/update-backup.test.ts) restored a vault-only snapshot and a recently committed note with an open reader. Backup write and verification failures preserved the old schema. [Browser tests](e2e/backup.spec.ts) confirmed that Recovery and health checks keep the upgrade paused and that both retry destinations work.
 
-### 2. Prevent one tab from silently overwriting another
+### 2. Prevent one tab from silently overwriting another ✅
 
-[Note updates](src/server/repository-local.ts) identify the note and repository but do not compare the version the editor opened. The existing unsaved-changes warning covers navigation, leaving concurrent edits unprotected.
+[Notes](src/server/repository-local.ts) and [setup entries](src/server/setup.ts) now check the editor’s revision in the same SQLite transaction as the update or delete. Changes to child records also invalidate old requests to delete a profile or remove a repository.
 
-Add a revision to editable records, starting with notes and then [setup entries](src/server/setup.ts). Check the revision atomically on update and delete. On a conflict, keep the draft open and offer **Compare changes**, **Save as new note**, or **Load latest**. For secret values, show only that the value changed and require fresh entry.
+The [editor](README.md#editing-in-two-tabs) keeps ordinary drafts open and offers **Compare changes** and **Load latest**. **Save as new note** also works after deletion of the original. A conflicting actual environment value requires fresh entry and stays out of comparisons and error responses.
 
-**Acceptance check** — Open a note in two tabs, edit both, then save them in sequence. The second tab preserves its draft and the first save remains intact. A stale delete also requires review.
+**Verified** — [Two-tab browser tests](e2e/edit-conflicts.spec.ts) cover draft recovery, review before deletion, and fresh entry of actual values. [Note tests](tests/notes.test.ts) cover identical timestamps and invalid revisions. [Setup tests](tests/setup.test.ts) check that stale changes leave encrypted values intact.
 
 ### 3. Make recovery possible when the newest backup is unusable
 

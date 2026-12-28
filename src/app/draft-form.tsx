@@ -38,7 +38,7 @@ function trackDraft() {
 
 export function DraftForm({ initial, save, resetOnSave = false, onSaved, onCancel, className, children }: {
   initial: Record<string, string>;
-  save: (fields: Record<string, FormDataEntryValue>) => Promise<boolean>;
+  save: (fields: Record<string, FormDataEntryValue>, submitter: string) => Promise<boolean>;
   resetOnSave?: boolean;
   onSaved?: () => void;
   onCancel?: () => void;
@@ -76,7 +76,8 @@ export function DraftForm({ initial, save, resetOnSave = false, onSaved, onCance
     saving.current = true;
     setPending(true);
     try {
-      if (!await save(fields)) return;
+      const button = (event.nativeEvent as SubmitEvent).submitter;
+      if (!await save(fields, button instanceof HTMLButtonElement ? button.value : "")) return;
       if (resetOnSave) {
         form.reset();
         baseline.current = draftBaseline(new FormData(form));

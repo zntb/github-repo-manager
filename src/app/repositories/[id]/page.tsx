@@ -89,7 +89,7 @@ export default async function RepositoryPage({ params, searchParams }: {
       <SyncRepository repositoryId={id} accounts={repository.accounts} latest={repository.latestSync} />
       <PersonalTags id={id} tags={repository.personalTags} />
       <RepositoryCredentials repositoryId={id} links={links} accessReviewUrl={reviewAccess ? repository.webUrl : undefined} />
-      <RemoveRepository repositoryId={id} fullName={repository.fullName} />
+      <RemoveRepository repositoryId={id} fullName={repository.fullName} revision={repository.localRevision} />
       </>}
     </>
   );

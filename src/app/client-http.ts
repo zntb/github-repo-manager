@@ -1,5 +1,5 @@
 export class LocalApiError extends Error {
-  constructor(readonly status: number, message: string) { super(message); }
+  constructor(readonly status: number, message: string, readonly code?: "stale") { super(message); }
 }
 
 export async function localApi<T>(path: string, value?: unknown): Promise<T> {
@@ -21,8 +21,8 @@ export async function localApi<T>(path: string, value?: unknown): Promise<T> {
     }),
   });
   if (!response.ok) {
-    const data: { error?: string } = await response.json().catch(() => ({}));
-    throw new LocalApiError(response.status, data.error ?? "The request could not be completed.");
+    const data: { error?: string; code?: "stale" } = await response.json().catch(() => ({}));
+    throw new LocalApiError(response.status, data.error ?? "The request could not be completed.", data.code);
   }
   return response.json() as Promise<T>;
 }
