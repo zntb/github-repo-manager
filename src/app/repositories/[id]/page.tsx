@@ -86,7 +86,7 @@ export default async function RepositoryPage({ params, searchParams }: {
           <div><dt>Last complete sync</dt><dd><RelativeTime value={sync?.completedAt} fallback="Never synced" /></dd></div>
         </dl>
       </section>
-      <SyncRepository repositoryId={id} enabled={links.length > 0} latest={repository.latestSync} />
+      <SyncRepository repositoryId={id} accounts={repository.accounts} latest={repository.latestSync} />
       <PersonalTags id={id} tags={repository.personalTags} />
       <RepositoryCredentials repositoryId={id} links={links} accessReviewUrl={reviewAccess ? repository.webUrl : undefined} />
       <RemoveRepository repositoryId={id} fullName={repository.fullName} />

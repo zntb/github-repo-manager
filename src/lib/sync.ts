@@ -38,6 +38,7 @@ export type BulkItemResult =
 
 export interface BulkRun {
   id: string;
+  accountIds: string[] | null;
   mode: BulkMode;
   status: BulkStatus;
   phase: BulkPhase;

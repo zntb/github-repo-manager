@@ -52,10 +52,13 @@ export function bulkState(db: AppDatabase, reportPage = 1): BulkState {
   return db.transaction((tx) => {
     const row = tx.select().from(bulkRuns).get();
     const run = row ? interruptedRun(row) : row;
-    const total = tx.select({ total: count() }).from(bulkResults).get()!.total;
-    const { page, pages, size, offset } = pageWindow(reportPage, total);
     const linked = exists(tx.select({ id: repositoryCredentials.repositoryId }).from(repositoryCredentials)
-      .where(eq(repositoryCredentials.repositoryId, bulkResults.repositoryId)));
+      .innerJoin(credentials, eq(credentials.id, repositoryCredentials.credentialId))
+      .where(and(eq(repositoryCredentials.repositoryId, bulkResults.repositoryId),
+        run?.accountIds ? inArray(credentials.accountId, run.accountIds) : undefined)));
+    const reportFilter = run?.accountIds ? linked : undefined;
+    const total = tx.select({ total: count() }).from(bulkResults).where(reportFilter).get()!.total;
+    const { page, pages, size, offset } = pageWindow(reportPage, total);
     const hasIncomplete = Boolean(tx.select({ id: bulkResults.repositoryId }).from(bulkResults)
       .where(and(ne(bulkResults.status, "complete"), linked)).limit(1).get());
     const summary = tx.select({
@@ -64,6 +67,7 @@ export function bulkState(db: AppDatabase, reportPage = 1): BulkState {
       attemptedAt: bulkResults.attemptedAt, fullName: repositories.fullName,
       linked: linked.mapWith(Boolean),
     }).from(bulkResults).innerJoin(repositories, eq(repositories.id, bulkResults.repositoryId))
+      .where(reportFilter)
       .orderBy(bulkResults.position, repositories.fullName, repositories.id).limit(size).offset(offset).all();
     const report = { page, pages };
     if (!run) return { run: null, summary, report, hasIncomplete };
@@ -86,7 +90,7 @@ export function bulkState(db: AppDatabase, reportPage = 1): BulkState {
       report,
       hasIncomplete,
       run: {
-        id: run.id, mode: run.mode, status: run.status, phase: run.phase,
+        id: run.id, accountIds: run.accountIds, mode: run.mode, status: run.status, phase: run.phase,
         cancelRequested: run.cancelRequested, pauseReason: run.pauseReason,
         total: repos.length, processed: repos.filter(item => item.result).length,
         completed: repos.filter(item => item.result?.kind === "repository" && item.result.outcome.status === "complete").length,
@@ -105,33 +109,39 @@ function enqueue(tx: AppTransaction, runId: string, kind: Item["kind"], targets:
   }
 }
 
-function selectRepositories(tx: AppTransaction, requested?: string[] | "incomplete") {
+function selectRepositories(tx: AppTransaction, requested?: string[] | "incomplete", accountIds?: string[]) {
   const ids = requested === "incomplete" ? tx.select({ id: bulkResults.repositoryId }).from(bulkResults)
     .where(ne(bulkResults.status, "complete")) : requested;
   return tx.selectDistinct({ id: repositories.id, label: repositories.fullName }).from(repositories)
     .innerJoin(repositoryCredentials, eq(repositoryCredentials.repositoryId, repositories.id))
-    .where(ids ? inArray(repositories.id, ids) : undefined)
+    .innerJoin(credentials, eq(credentials.id, repositoryCredentials.credentialId))
+    .where(and(ids ? inArray(repositories.id, ids) : undefined, accountIds && inArray(credentials.accountId, accountIds)))
     .orderBy(repositories.fullName, repositories.id).all();
 }
 
-export function startBulk(db: AppDatabase, mode: BulkMode, requested?: string[] | "incomplete") {
+export function startBulk(db: AppDatabase, mode: BulkMode, requested?: string[] | "incomplete", accountIds?: string[]) {
   const id = randomUUID();
   db.transaction((tx) => {
     const previous = recoverRun(tx);
     if (previous?.status === "running" || previous?.status === "paused") {
       throw new RequestError(409, "A bulk sync already has unfinished work.");
     }
+    const selected = accountIds && inArray(credentials.accountId, accountIds);
+    if (accountIds && (!accountIds.length || tx.selectDistinct({ id: credentials.accountId }).from(credentials)
+      .where(selected).all().length !== accountIds.length)) {
+      throw new RequestError(409, "Check the selected GitHub accounts and try again.");
+    }
     tx.delete(bulkRuns).run();
     const discovering = mode === "connections" || mode === "connections-full";
     const targets = discovering ? tx.select({ id: credentials.id, label: credentials.label, owner: credentials.resourceOwner })
-      .from(credentials).orderBy(credentials.resourceOwner, credentials.label, credentials.id).all()
+      .from(credentials).where(selected).orderBy(credentials.resourceOwner, credentials.label, credentials.id).all()
       .map(connection => ({ id: connection.id, label: `${connection.label} (${connection.owner})` }))
-      : selectRepositories(tx, requested);
+      : selectRepositories(tx, requested, accountIds);
     if (!targets.length) throw new RequestError(409, discovering
       ? "Connect a GitHub account before syncing."
       : "No selected repositories have a linked credential.");
     tx.insert(bulkRuns).values({
-      id, mode, status: "running", phase: discovering ? "discovery" : "repositories", runnerPid: process.pid,
+      id, mode, accountIds, status: "running", phase: discovering ? "discovery" : "repositories", runnerPid: process.pid,
     }).run();
     enqueue(tx, id, discovering ? "connection" : "repository", targets);
   }, { behavior: "immediate" });
@@ -191,12 +201,12 @@ function nextItem(db: AppDatabase, id: string) {
     if (run.phase === "discovery") {
       const connection = pending("connection");
       if (connection) return { run, item: connection };
-      enqueue(tx, id, "repository", selectRepositories(tx));
+      enqueue(tx, id, "repository", selectRepositories(tx, undefined, run.accountIds ?? undefined));
       tx.update(bulkRuns).set({ phase: "repositories" }).where(eq(bulkRuns.id, id)).run();
     }
     const repository = pending("repository");
     if (repository) return { run, item: repository };
-    if (run.mode === "linked" || run.mode === "connections" || run.mode === "connections-full") {
+    if (!run.accountIds && (run.mode === "linked" || run.mode === "connections" || run.mode === "connections-full")) {
       tx.delete(bulkResults).where(notInArray(bulkResults.repositoryId, tx.select({ id: bulkItems.targetId })
         .from(bulkItems).where(and(eq(bulkItems.runId, id), eq(bulkItems.kind, "repository"))))).run();
     }
@@ -216,7 +226,7 @@ function pauseBulk(db: AppDatabase, id: string, reason: BulkPauseReason) {
 }
 
 async function prefetchFreshMetadata(db: AppDatabase, runId: string, key: () => Buffer,
-  target: Map<string, Map<string, RemoteRepository>>) {
+  target: Map<string, Map<string, RemoteRepository>>, accountIds: string[] | null) {
   const pending = db.selectDistinct({ id: bulkItems.targetId }).from(bulkItems)
     .where(and(eq(bulkItems.runId, runId), eq(bulkItems.kind, "repository"), isNull(bulkItems.result))).all();
   if (pending.length < 5) return;
@@ -233,6 +243,7 @@ async function prefetchFreshMetadata(db: AppDatabase, runId: string, key: () => 
     ownerKind: credentials.ownerKind, resourceOwner: credentials.resourceOwner,
     secretId: credentials.secretId, rateLimitedUntil: credentials.rateLimitedUntil })
     .from(repositoryCredentials).innerJoin(credentials, eq(credentials.id, repositoryCredentials.credentialId))
+    .where(accountIds ? inArray(credentials.accountId, accountIds) : undefined)
     .orderBy(credentials.id).all().filter(link => pendingIds.has(link.repositoryId));
   const targets = new Map<string, { credential: typeof links[number]; nodeIds: Set<string> }>();
   for (const link of links) {
@@ -286,7 +297,7 @@ export async function processBulk(db: AppDatabase, id: string, key: () => Buffer
     const initial = db.select().from(bulkRuns).where(eq(bulkRuns.id, id)).get();
     if (initial?.status === "running" && initial.runnerPid === process.pid && initial.phase === "repositories" &&
       initial.mode !== "connections-full") {
-      await prefetchFreshMetadata(db, id, key, freshByRepository);
+      await prefetchFreshMetadata(db, id, key, freshByRepository, initial.accountIds);
     }
     for (let next = nextItem(db, id); next; next = nextItem(db, id)) {
       const { item, run } = next;
@@ -301,10 +312,12 @@ export async function processBulk(db: AppDatabase, id: string, key: () => Buffer
             .where(eq(repositoryCredentials.repositoryId, item.targetId)).limit(1).get()) {
             throw new RequestError(409, "The repository has no linked credentials.");
           }
-          const outcome = await syncRepository(db, item.targetId, key, undefined,
-            (tx, result) => checkpoint(tx, { kind: "repository", outcome: result }),
-            run.mode === "connections-full" ? undefined : freshByRepository.get(item.targetId),
-            run.mode === "connections-full");
+          const outcome = await syncRepository(db, item.targetId, key, undefined, {
+            checkpoint: (tx, result) => checkpoint(tx, { kind: "repository", outcome: result }),
+            fresh: freshByRepository.get(item.targetId),
+            thorough: run.mode === "connections-full",
+            accountIds: run.accountIds ?? undefined,
+          });
           // A coalesced sync may already have committed before it was joined.
           if (!db.select({ result: bulkItems.result }).from(bulkItems).where(itemKey(item)).get()?.result) {
             db.transaction((tx) => checkpoint(tx, { kind: "repository", outcome }));

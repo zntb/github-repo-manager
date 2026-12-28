@@ -19,16 +19,27 @@ export interface Connection {
   validation: string;
 }
 
+type Notice = { rowId?: string; status: "success" | "error"; message: string };
+
+function CredentialNotice({ notice }: { notice: Notice }) {
+  const failed = notice.status === "error";
+  return (
+    <Alert role={failed ? "alert" : "status"} variant={failed ? "destructive" : "default"}>
+      <AlertDescription>{notice.message}</AlertDescription>
+    </Alert>
+  );
+}
+
 export default function ConnectionsPage() {
   const [connections, setConnections] = useState<Connection[]>();
   const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState("");
+  const [notice, setNotice] = useState<Notice>();
   const [replacing, setReplacing] = useState<string>();
   const [disconnecting, setDisconnecting] = useState<Connection>();
 
   useEffect(() => {
     localApi<Connection[]>("/api/credentials").then(setConnections)
-      .catch(() => setMessage("The saved credentials could not be loaded."));
+      .catch(() => setNotice({ status: "error", message: "The saved credentials could not be loaded." }));
   }, []);
 
   async function connect(event: FormEvent<HTMLFormElement>) {
@@ -38,25 +49,32 @@ export default function ConnectionsPage() {
     const token = form.elements.namedItem("token");
     if (token instanceof HTMLInputElement) token.value = "";
     setPending(true);
-    setMessage("");
+    setNotice(undefined);
     try {
       setConnections(await localApi<Connection[]>("/api/credentials", fields));
       form.reset();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "The credential could not be saved.");
+      setNotice({ status: "error", message: error instanceof Error ? error.message : "The credential could not be saved." });
     } finally {
       setPending(false);
     }
   }
 
-  async function manage(fields: Record<string, unknown>) {
+  async function manage(connection: Connection, fields: { action: "replace"; token: FormDataEntryValue | null } | { action: "disconnect" }) {
     setPending(true);
-    setMessage("");
+    setNotice(undefined);
+    const replace = fields.action === "replace";
+    const rowId = replace ? connection.id : undefined;
     try {
-      setConnections(await localApi<Connection[]>("/api/credentials", fields));
+      setConnections(await localApi<Connection[]>("/api/credentials", { ...fields, credentialId: connection.id }));
       setReplacing(undefined);
+      setNotice({
+        rowId, status: "success",
+        message: replace ? "Token replaced successfully." : `${connection.label} disconnected locally.`,
+      });
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "The credential could not be changed.");
+      const failure = replace ? "Token replacement failed." : `Could not disconnect ${connection.label} locally.`;
+      setNotice({ rowId, status: "error", message: error instanceof Error ? `${failure} ${error.message}` : failure });
     } finally { setPending(false); }
   }
 
@@ -65,7 +83,7 @@ export default function ConnectionsPage() {
       <h1>GitHub connections</h1>
       <section className="panel" aria-labelledby="saved-credentials">
         <h2 id="saved-credentials">Saved credentials</h2>
-        {message && <Alert><AlertDescription>{message}</AlertDescription></Alert>}
+        {notice && !notice.rowId && <CredentialNotice notice={notice} />}
         {!connections ? <p role="status">Loading credentials…</p> : connections.length === 0 ? <p>No credentials saved.</p> : (
           <ul className="record-list">
             {connections.map((connection) => (
@@ -74,20 +92,22 @@ export default function ConnectionsPage() {
                 <span>{connection.login} · {connection.resourceOwner} ({connection.ownerKind})</span>
                 <span>{connection.validation === "empty" ? "No repositories returned during validation" : "Discovery access observed"}</span>
                 <Button type="button" variant="outline" disabled={pending}
-                  onClick={() => setReplacing(connection.id)}>Replace token</Button>
+                  onClick={() => { setNotice(undefined); setReplacing(connection.id); }}>Replace token</Button>
                 <Button type="button" variant="outline" disabled={pending}
-                  onClick={() => setDisconnecting(connection)}>Disconnect locally</Button>
+                  onClick={() => { setNotice(undefined); setDisconnecting(connection); }}>Disconnect locally</Button>
                 {replacing === connection.id && <PostForm className="inline-actions" autoComplete="off" onSubmit={(event) => {
                   event.preventDefault();
                   const form = event.currentTarget;
                   const token = new FormData(form).get("token");
                   form.reset();
-                  void manage({ action: "replace", credentialId: connection.id, token });
+                  void manage(connection, { action: "replace", token });
                 }}>
                   <label>Replacement token <Input name="token" type="password" autoComplete="off" maxLength={500} required /></label>
                   <Button type="submit" disabled={pending}>Save replacement</Button>
-                  <Button type="button" variant="outline" disabled={pending} onClick={() => setReplacing(undefined)}>Cancel</Button>
+                  <Button type="button" variant="outline" disabled={pending}
+                    onClick={() => { setNotice(undefined); setReplacing(undefined); }}>Cancel</Button>
                 </PostForm>}
+                {notice?.rowId === connection.id && <CredentialNotice notice={notice} />}
               </li>
             ))}
           </ul>
@@ -117,7 +137,7 @@ export default function ConnectionsPage() {
         title={`Disconnect ${disconnecting?.label ?? "this credential"}?`}
         description="The local token is removed. Existing catalogue entries are kept."
         onConfirm={() => {
-          if (disconnecting) void manage({ action: "disconnect", credentialId: disconnecting.id });
+          if (disconnecting) void manage(disconnecting, { action: "disconnect" });
         }} />
     </>
   );

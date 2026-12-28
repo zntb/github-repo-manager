@@ -89,6 +89,30 @@ test("coalesces overlapping syncs, preserves local data, and tries other credent
   } finally { client.close(); }
 });
 
+test("a shared repository uses only selected accounts, including when preferred credentials fail", async () => {
+  const { orm, client, key } = seed();
+  try {
+    orm.insert(accounts).values({ id: "other", nodeId: "other", login: "beta" }).run();
+    orm.update(credentials).set({ accountId: "other" }).where(eq(credentials.id, "alternate")).run();
+    const seen: string[] = [];
+    const remote = {
+      repository: async (token: string | Buffer) => {
+        seen.push(token.toString());
+        if (token.toString() === "preferred") throw new GitHubFailure("permission", 403);
+        return initial;
+      },
+      latestCommit: async () => commit,
+    };
+    const first = syncRepository(orm, "local", key, remote, { accountIds: ["user"] });
+    expect(() => syncRepository(orm, "local", key, remote, { accountIds: ["other"] })).toThrow(/different account/);
+    await expect(first).resolves.toMatchObject({ status: "failed", failureCode: "permission" });
+    expect(seen).toEqual(["preferred"]);
+    await expect(syncRepository(orm, "local", key, remote, { accountIds: ["other"] }))
+      .resolves.toMatchObject({ status: "complete" });
+    expect(seen).toEqual(["preferred", "alternate"]);
+  } finally { client.close(); }
+});
+
 test("discards remote writes after a credential revision changes while a job is in flight", async () => {
   const { orm, client, key } = seed();
   try {
@@ -174,13 +198,12 @@ test("thorough sync bypasses caches and scans unchanged repositories again", asy
     };
     expect((await syncRepository(orm, "local", key, remote)).status).toBe("complete");
     const before = { metadataCalls, commitCalls, scans };
-    expect(await syncRepository(orm, "local", key, remote, undefined,
-      new Map([["preferred", metadata]]))).toMatchObject({
+    const fresh = new Map([["preferred", metadata]]);
+    expect(await syncRepository(orm, "local", key, remote, { fresh })).toMatchObject({
       status: "complete", message: "No changes since the last sync.",
     });
     expect({ metadataCalls, commitCalls, scans }).toEqual(before);
-    expect(await syncRepository(orm, "local", key, remote, undefined,
-      new Map([["preferred", metadata]]), true)).toMatchObject({
+    expect(await syncRepository(orm, "local", key, remote, { fresh, thorough: true })).toMatchObject({
       status: "complete", message: "Repository refreshed.",
     });
     expect(metadataCalls).toBe(before.metadataCalls + 1);
@@ -201,18 +224,17 @@ test("uses fresh listed metadata without repository requests and skips unchanged
       contents: async () => [],
       languages: async () => [],
     };
-    expect((await syncRepository(orm, "local", key, remote, undefined,
-      new Map([["preferred", metadata]]))).status).toBe("complete");
+    const fresh = new Map([["preferred", metadata]]);
+    expect((await syncRepository(orm, "local", key, remote, { fresh })).status).toBe("complete");
     expect(metadataCalls).toBe(0);
     expect(commitCalls).toBe(1);
-    expect(await syncRepository(orm, "local", key, remote, undefined,
-      new Map([["preferred", metadata]]))).toMatchObject({
+    expect(await syncRepository(orm, "local", key, remote, { fresh })).toMatchObject({
       status: "complete", message: "No changes since the last sync.",
     });
     expect(metadataCalls).toBe(0);
     expect(commitCalls).toBe(1);
     const changed = { ...metadata, githubPushedAt: "2026-01-02T00:00:00Z" };
-    await syncRepository(orm, "local", key, remote, undefined, new Map([["preferred", changed]]));
+    await syncRepository(orm, "local", key, remote, { fresh: new Map([["preferred", changed]]) });
     expect(metadataCalls).toBe(0);
     expect(commitCalls).toBe(2);
   } finally { client.close(); }
@@ -230,8 +252,7 @@ test("fetches full metadata when a listed fork has no parent source", async () =
       latestCommit: async () => commit,
       contents: async () => [], languages: async () => [],
     };
-    expect((await syncRepository(orm, "local", key, remote, undefined,
-      new Map([["preferred", listed]]))).status).toBe("complete");
+    expect((await syncRepository(orm, "local", key, remote, { fresh: new Map([["preferred", listed]]) })).status).toBe("complete");
     expect(metadataCalls).toBe(1);
     expect(orm.select().from(repositories).get()).toMatchObject({ fork: true, forkParent: parent });
     expect(orm.select().from(syncRecords).get()?.syncedMetadata).toMatchObject({ forkParent: parent });
@@ -312,6 +333,8 @@ test("skips unchanged bulk repositories with no repository requests after one li
         contents: async () => [], languages: async () => [],
       });
     }
+    orm.insert(accounts).values({ id: "other", nodeId: "other", login: "beta" }).run();
+    orm.update(credentials).set({ accountId: "other" }).where(eq(credentials.id, "alternate")).run();
     let lists = 0;
     let repositoryRequests = 0;
     globalThis.fetch = async (input) => {
@@ -328,9 +351,12 @@ test("skips unchanged bulk repositories with no repository requests after one li
       if (url.pathname.startsWith("/repos/")) repositoryRequests++;
       return Response.json({}, { status: 404 });
     };
-    const runId = startBulk(orm, "linked");
+    const runId = startBulk(orm, "linked", undefined, ["user"]);
+    await processBulk(orm, runId, () => { throw new RequestError(423, "Locked"); });
+    expect(bulkState(orm).run).toMatchObject({ accountIds: ["user"], status: "paused" });
+    resumeBulk(orm, runId);
     await processBulk(orm, runId, key);
-    expect(lists).toBeGreaterThan(0);
+    expect(lists).toBe(1);
     expect(repositoryRequests).toBe(0);
     expect(orm.select().from(bulkResults).all()).toHaveLength(5);
     expect(orm.select().from(bulkResults).all()).toSatisfy((rows: Array<{ status: string; message: string }>) =>

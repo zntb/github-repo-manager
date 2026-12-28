@@ -2,6 +2,27 @@ import { expect } from "@playwright/test";
 import { fixtureCredential, fixtureImport, fixturePassphrase, fixturePost, githubState } from "./data";
 import { test } from "./setup";
 
+test("syncs a shared repository with only the accounts selected on its overview", async ({ app, page }) => {
+  await fixturePost(page.request, app.origin, "/api/vault", { action: "create", passphrase: fixturePassphrase });
+  const alpha = await fixtureCredential(page.request, app.origin);
+  const credentials = await fixturePost<Array<{ id: string; label: string }>>(page.request, app.origin, "/api/credentials", {
+    ownerKind: "personal", label: "Beta", resourceOwner: "beta", token: "github_pat_fixture_beta",
+  });
+  await fixtureImport(page.request, app.origin, alpha);
+  await githubState(app.path, { shareCore: true });
+  await fixtureImport(page.request, app.origin, credentials.find(row => row.label === "Beta")!.id);
+  await githubState(app.path, { shareCore: false });
+  await page.goto(app.origin);
+  await page.getByRole("link", { name: "alpha/core" }).click();
+  const sync = page.getByRole("region", { name: "GitHub sync" });
+  await sync.getByRole("checkbox", { name: "@alpha" }).uncheck();
+  await sync.getByRole("button", { name: "Sync from GitHub" }).click();
+  await expect(sync.getByRole("alert")).toContainText("Sync failed");
+  await sync.getByRole("checkbox", { name: "All accounts" }).check();
+  await sync.getByRole("button", { name: "Retry sync" }).click();
+  await expect(sync.getByRole("status")).toContainText("Sync completed successfully");
+});
+
 test("refreshes the default-branch commit while a local note is edited and preserves a stale snapshot on failure", async ({ app, page }) => {
   await fixturePost(page.request, app.origin, "/api/vault", { action: "create", passphrase: fixturePassphrase });
   await fixtureImport(page.request, app.origin, await fixtureCredential(page.request, app.origin));

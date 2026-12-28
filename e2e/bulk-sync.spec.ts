@@ -3,6 +3,47 @@ import type { BulkState, SyncOutcome } from "../src/lib/sync";
 import { fixtureCredential, fixtureImport, fixturePassphrase, fixturePost, githubState, seedRepository } from "./data";
 import { test } from "./setup";
 
+test("chooses GitHub accounts for discovery, thorough sync and linked sync", async ({ app, page }) => {
+  await fixturePost(page.request, app.origin, "/api/vault", { action: "create", passphrase: fixturePassphrase });
+  await fixtureCredential(page.request, app.origin);
+  await fixturePost(page.request, app.origin, "/api/credentials", {
+    ownerKind: "personal", label: "Beta", resourceOwner: "beta", token: "github_pat_fixture_beta",
+  });
+  await page.goto(app.origin);
+  const panel = page.getByRole("region", { name: "Bulk sync" });
+  const table = page.getByRole("table", { name: "Repositories" });
+  const all = panel.getByRole("checkbox", { name: "All accounts" });
+  const alpha = panel.getByRole("checkbox", { name: "@alpha" });
+  const beta = panel.getByRole("checkbox", { name: "@beta" });
+  const discover = panel.getByRole("button", { name: "Discover and sync selected accounts" });
+  await expect(all).toBeChecked();
+  await all.uncheck();
+  await expect(discover).toBeDisabled();
+  await beta.check();
+  await discover.click();
+  await expect(panel.getByRole("status")).toContainText("New repositories added to the catalogue: 1.");
+  await expect(table.getByRole("rowheader")).toHaveText(["beta/public"]);
+
+  await alpha.check();
+  await beta.uncheck();
+  await githubState(app.path, { rejectBetaDiscovery: true, rejected: "beta/public" });
+  await panel.getByRole("button", { name: "Discover and thoroughly sync selected accounts" }).click();
+  await expect(panel.getByRole("status")).toContainText("3 of 3 repositories synced successfully.");
+  await expect(panel.getByRole("listitem")).toHaveCount(3);
+  await expect(panel.getByText("beta/public")).toHaveCount(0);
+
+  await githubState(app.path, {});
+  await all.check();
+  await alpha.uncheck();
+  await panel.getByRole("button", { name: "Sync linked repositories for selected accounts" }).click();
+  await expect(panel.getByRole("status")).toContainText("1 of 1 repositories synced successfully.");
+  await expect(panel.getByRole("listitem")).toHaveCount(1);
+  await expect(panel.getByText("beta/public")).toBeVisible();
+  await all.check();
+  await panel.getByRole("button", { name: "Sync all linked repositories" }).click();
+  await expect(panel.getByRole("status")).toContainText("4 of 4 repositories synced successfully.");
+});
+
 test("shows bulk outcomes, defers rate-limited work, and retries incomplete results after restart", async ({ app, page }) => {
   await fixturePost(page.request, app.origin, "/api/vault", { action: "create", passphrase: fixturePassphrase });
   const alpha = await fixtureCredential(page.request, app.origin);

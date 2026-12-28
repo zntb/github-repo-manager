@@ -10,6 +10,7 @@ import { durationLabel } from "@/lib/relative-time";
 import { LocalApiError, localApi } from "./client-http";
 import { PostForm } from "./post-form";
 import { SyncRecovery } from "./sync-recovery";
+import { SyncAccounts, type SyncAccount } from "./sync-accounts";
 import { Pagination } from "./pagination";
 import { catalogueHref } from "@/lib/catalogue";
 
@@ -25,11 +26,11 @@ const pauseMessages = {
   "local-error": "A local error interrupted the run. Resume to try the pending work again.",
 };
 
-export function BulkSync({ hasConnections, hasLinked, initial, visibleRetries, query, cataloguePage, reportPage, children }: {
-  hasConnections: boolean;
-  hasLinked: boolean;
+export function BulkSync({ accounts, linkedAccountIds, initial, visibleRetries, query, cataloguePage, reportPage, children }: {
+  accounts: SyncAccount[];
+  linkedAccountIds: string[];
   initial: BulkState;
-  visibleRetries: string[];
+  visibleRetries: Array<{ id: string; accountIds: string[] }>;
   query: string;
   cataloguePage: number;
   reportPage: number;
@@ -38,10 +39,23 @@ export function BulkSync({ hasConnections, hasLinked, initial, visibleRetries, q
   const router = useRouter();
   const [bulk, setBulk] = useState(initial);
   const [pending, setPending] = useState(false);
+  const [selected, setSelected] = useState<string[] | undefined>(() => {
+    const saved = initial.run?.accountIds;
+    if (!saved || (!initial.hasIncomplete && initial.run?.status === "completed")) return;
+    const available = accounts.filter(account => saved.includes(account.id));
+    if (available.length && available.length < accounts.length) return available.map(account => account.id);
+  });
   const [error, setError] = useState<{ message: string; locked: boolean; visible: boolean }>();
   const { run, summary } = bulk;
   const running = run?.status === "running";
   const active = running || run?.status === "paused";
+  const accountIds = active ? run.accountIds ?? undefined : selected;
+  const hasConnections = accounts.length > 0;
+  const hasLinked = accounts.some(account => linkedAccountIds.includes(account.id));
+  const selectedHasLinks = !accountIds || accountIds.some(id => linkedAccountIds.includes(id));
+  const canStart = !pending && !active && accountIds?.length !== 0;
+  const retryIds = visibleRetries.filter(entry => !accountIds || entry.accountIds.some(id => accountIds.includes(id)))
+    .map(entry => entry.id);
   const showProgress = active || run?.status === "cancelled";
   const visible = run?.mode === "visible" || error?.visible;
   const shouldWatch = hasConnections || active || summary.length > 0;
@@ -104,6 +118,7 @@ export function BulkSync({ hasConnections, hasLinked, initial, visibleRetries, q
     setError(undefined);
     try {
       const updated = await localApi<BulkState>(endpoint, {
+        accountIds: action === "cancel" || action === "resume" ? undefined : accountIds,
         action, ids, visible: scoped || undefined, runId: action === "cancel" || action === "resume" ? run?.id : undefined,
       });
       setBulk(updated);
@@ -119,6 +134,10 @@ export function BulkSync({ hasConnections, hasLinked, initial, visibleRetries, q
     {run?.status === "completed" && <Alert role={succeeded ? "status" : "alert"} variant={succeeded ? "default" : "destructive"}>
       <AlertTitle>{succeeded ? "Bulk sync completed successfully" : "Bulk sync incomplete"}</AlertTitle>
       <AlertDescription>
+        {run.accountIds && <p>Sync requested for {run.accountIds.map(id => {
+          const account = accounts.find(item => item.id === id);
+          return account ? `@${account.login}` : "a disconnected account";
+        }).join(", ")}.</p>}
         <p>{run.completed} of {run.total} repositories synced successfully.</p>
         {(run.mode === "connections" || run.mode === "connections-full") &&
           <p>New repositories added to the catalogue: {run.discovery.added}.</p>}
@@ -139,11 +158,11 @@ export function BulkSync({ hasConnections, hasLinked, initial, visibleRetries, q
 
   if (!shouldWatch && !run && !error) return children;
   return <>
-    {visibleRetries.length > 0 && <PostForm className="mb-3" onSubmit={(event) => {
+    {retryIds.length > 0 && <PostForm className="mb-3" onSubmit={(event) => {
       event.preventDefault();
-      void submit("bulk", visibleRetries, true);
-    }}><Button type="submit" variant="outline" disabled={pending || active}>
-      Retry visible incomplete syncs ({visibleRetries.length})
+      void submit("bulk", retryIds, true);
+    }}><Button type="submit" variant="outline" disabled={!canStart}>
+      Retry visible incomplete syncs ({retryIds.length}){accountIds && " for selected accounts"}
     </Button></PostForm>}
     {(visible || visibleRetries.length > 0) && <div ref={visibleFeedback} tabIndex={-1}
       aria-label="Visible sync status" className={visible ? "mb-3" : undefined}>{visible && feedback}</div>}
@@ -151,29 +170,36 @@ export function BulkSync({ hasConnections, hasLinked, initial, visibleRetries, q
     <section ref={panel} className="panel bulk-panel" aria-labelledby="bulk-heading" tabIndex={0}>
       <div className="section-heading">
         <h2 id="bulk-heading">Bulk sync</h2>
+        {hasConnections && <Link href="/vault">Vault</Link>}
+      </div>
+      <SyncAccounts accounts={accounts} selected={accountIds} onChange={setSelected} disabled={pending || active} />
+      <div className="inline-actions">
         {hasLinked && <PostForm className="inline-actions" onSubmit={(event) => {
           event.preventDefault();
           void submit("bulk");
         }}>
-          <Button type="submit" disabled={pending || active}>Sync all linked repositories</Button>
+          <Button type="submit" disabled={!canStart || !selectedHasLinks}>
+            {accountIds ? "Sync linked repositories for selected accounts" : "Sync all linked repositories"}
+          </Button>
         </PostForm>}
         {hasConnections && <>
           <PostForm className="inline-actions" onSubmit={(event) => {
             event.preventDefault();
             void submit("connections");
           }}>
-            <Button type="submit" variant="outline" disabled={pending || active}>Discover and sync all connections</Button>
+            <Button type="submit" variant="outline" disabled={!canStart}>
+              Discover and sync {accountIds ? "selected accounts" : "all connections"}
+            </Button>
           </PostForm>
           <PostForm className="inline-actions" onSubmit={(event) => {
             event.preventDefault();
             void submit("connections-full");
           }}>
-            <Button type="submit" variant="outline" disabled={pending || active}
+            <Button type="submit" variant="outline" disabled={!canStart}
               title="Checks every repository and scans its files again, even when it has not changed.">
-              Discover and thoroughly sync all connections
+              Discover and thoroughly sync {accountIds ? "selected accounts" : "all connections"}
             </Button>
           </PostForm>
-          <Link href="/vault">Vault</Link>
         </>}
       </div>
       <p role={showProgress ? "status" : undefined} aria-live="polite" aria-atomic="true"
@@ -218,7 +244,9 @@ export function BulkSync({ hasConnections, hasLinked, initial, visibleRetries, q
         {bulk.hasIncomplete && <PostForm onSubmit={(event) => {
           event.preventDefault();
           void submit("retry");
-        }}><Button type="submit" variant="outline" disabled={pending || active}>Retry incomplete syncs</Button></PostForm>}
+        }}><Button type="submit" variant="outline" disabled={!canStart}>
+          Retry incomplete syncs{accountIds && " for selected accounts"}
+        </Button></PostForm>}
       </>}
     </section>
   </>;

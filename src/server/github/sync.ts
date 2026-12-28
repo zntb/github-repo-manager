@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, desc, eq } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
 import type { RemoteRepository } from "../../lib/repository";
 import type { Detection } from "../../lib/stack";
 import { accessReviewMessage, type CommitSnapshot, type SyncFailureCode, type SyncOutcome, type SyncStatus } from "../../lib/sync";
@@ -13,6 +13,12 @@ import { detectorVersion, emptyDetection, reusableDetection, scanStack } from ".
 
 type SnapshotClient = Pick<GitHubClient, "repository" | "latestCommit"> & Partial<Pick<GitHubClient, "contents" | "languages">>;
 type SyncCheckpoint = (tx: AppTransaction, outcome: SyncOutcome) => void;
+interface SyncOptions {
+  checkpoint?: SyncCheckpoint;
+  fresh?: Map<string, RemoteRepository>;
+  thorough?: boolean;
+  accountIds?: string[];
+}
 
 interface StagedRead {
   metadata?: RemoteRepository;
@@ -182,7 +188,7 @@ function cacheFor(db: AppDatabase, repositoryId: string, credentialId: string, r
 }
 
 async function runSync(db: AppDatabase, repositoryId: string, key: () => Buffer, client: SnapshotClient,
-  checkpoints: Set<SyncCheckpoint>, fresh?: Map<string, RemoteRepository>, thorough = false) {
+  checkpoints: Set<SyncCheckpoint>, { fresh, thorough, accountIds }: SyncOptions) {
   const attemptedAt = new Date().toISOString();
   const initial = requireRepository(db, repositoryId);
   const previous = db.select().from(detections).where(eq(detections.repositoryId, repositoryId)).get();
@@ -201,8 +207,9 @@ async function runSync(db: AppDatabase, repositoryId: string, key: () => Buffer,
   const linked = db.select({ id: credentials.id, revision: credentials.revision, secretId: credentials.secretId,
     rateLimitedUntil: credentials.rateLimitedUntil })
     .from(repositoryCredentials).innerJoin(credentials, eq(credentials.id, repositoryCredentials.credentialId))
-    .where(eq(repositoryCredentials.repositoryId, repositoryId))
+    .where(and(eq(repositoryCredentials.repositoryId, repositoryId), accountIds && inArray(credentials.accountId, accountIds)))
     .orderBy(desc(repositoryCredentials.preferred), desc(repositoryCredentials.lastSuccessAt), asc(credentials.id)).all();
+  if (accountIds && !linked.length) throw new RequestError(409, "The selected accounts are no longer linked to this repository.");
   const observations: Observation[] = [];
   let best: Observation | undefined;
   for (const credential of linked) {
@@ -246,24 +253,29 @@ async function runSync(db: AppDatabase, repositoryId: string, key: () => Buffer,
   return writeSnapshots(db, initial, observations, best, attemptedAt, checkpoints);
 }
 
-type SyncJob = { promise: Promise<SyncOutcome>; checkpoints: Set<SyncCheckpoint> };
+type SyncJob = { promise: Promise<SyncOutcome>; checkpoints: Set<SyncCheckpoint>; scope: string };
 const state = globalThis as typeof globalThis & {
   repositoryManagerSyncs?: WeakMap<AppDatabase, Map<string, SyncJob>>;
 };
 const work = state.repositoryManagerSyncs ??= new WeakMap();
 
 export function syncRepository(db: AppDatabase, id: string, key: () => Buffer, client: SnapshotClient = github,
-  checkpoint?: SyncCheckpoint, fresh?: Map<string, RemoteRepository>, thorough = false) {
+  options: SyncOptions = {}) {
+  const { checkpoint, accountIds } = options;
+  const scope = JSON.stringify(accountIds?.toSorted() ?? null);
   let jobs = work.get(db);
   if (!jobs) { jobs = new Map(); work.set(db, jobs); }
   const current = jobs.get(id);
   if (current) {
+    if (current.scope !== scope) {
+      throw new RequestError(409, "This repository is syncing with a different account selection. Try again when it finishes.");
+    }
     if (checkpoint) current.checkpoints.add(checkpoint);
     return current.promise;
   }
   const checkpoints = new Set(checkpoint ? [checkpoint] : []);
-  const job = runSync(db, id, key, client, checkpoints, fresh, thorough);
-  jobs.set(id, { promise: job, checkpoints });
+  const job = runSync(db, id, key, client, checkpoints, options);
+  jobs.set(id, { promise: job, checkpoints, scope });
   const release = () => jobs.delete(id);
   void job.then(release, release);
   return job;

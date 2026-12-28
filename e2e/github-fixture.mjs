@@ -65,7 +65,7 @@ export function installGitHubFixture() {
     }
     if (url.pathname.startsWith("/repos/")) {
       const candidates = token === "github_pat_fixture_org" ? [renamed] :
-        token === "github_pat_fixture_beta" ? [beta] : [core, extra, hidden];
+        token === "github_pat_fixture_beta" ? (state.shareCore ? [beta, core] : [beta]) : [core, extra, hidden];
       const repository = candidates.find(({ full_name }) =>
         url.pathname === `/repos/${full_name}` || url.pathname.startsWith(`/repos/${full_name}/`));
       if (!repository) return Response.json({}, { status: 404 });

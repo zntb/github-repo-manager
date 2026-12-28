@@ -194,6 +194,7 @@ export const bulkResults = sqliteTable("bulk_sync_result", {
 
 export const bulkRuns = sqliteTable("bulk_sync_run", {
   id: text().primaryKey().notNull(),
+  accountIds: text("account_ids", { mode: "json" }).$type<string[]>(),
   mode: text().$type<BulkMode>().notNull(),
   status: text().$type<BulkStatus>().notNull(),
   phase: text().$type<BulkPhase>().notNull(),
