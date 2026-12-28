@@ -1,14 +1,14 @@
 # GitHub Repository Manager improvements
 
-The initial review covered commit `eae1bdf`. Items 1–7 are complete. Items 8–10 are proposals with acceptance checks.
+The initial review covered commit `eae1bdf`. Items 1–8 are complete. Items 9–10 are proposals with acceptance checks.
 
-**Next priority — reconcile uncertain saves before retrying.** Check whether a save succeeded after a lost response so a retry cannot create a duplicate.
+**Next priority — offer a private diagnostic summary.** Let people review a limited set of troubleshooting details before copying them.
 
 | Suggested order | Improvements | User benefit |
 | --- | --- | --- |
-| Complete | 1–7 | Protect local work, rehearse recovery, clarify sync results, check credential access and warn before locking |
-| First | 8 | Avoid duplicate notes and credentials after a lost response |
-| Then | 9–10 | Make diagnostics and exports easier to review for private data |
+| Complete | 1–8 | Protect local work, rehearse recovery, clarify sync results, check credential access, warn before locking and prevent duplicate saves |
+| First | 9 | Review diagnostic details before sharing |
+| Then | 10 | Preview private data in catalogue exports |
 
 ## Protect local work
 
@@ -72,11 +72,13 @@ The [vault endpoint](src/app/api/vault/route.ts) reports the server clock and ex
 
 ## Reduce repeat work and improve support
 
-### 8. Reconcile uncertain saves before retrying
+### 8. Reconcile uncertain saves before retrying ✅
 
-A lost response can leave the user unsure whether a write succeeded. Give each new note or credential submission a unique operation ID. Record the ID and result reference in the same transaction, with bounded retention. After a lost response, check the operation status before offering another submission. Store only the reference and outcome.
+[New note and credential saves](README.md#when-a-save-response-is-lost) use unique operation IDs. The [server](src/server/save-operations.ts) records the result reference in the same transaction as the insert and keeps the latest 1,024 outcomes. Replaying a completed operation leaves the original record intact.
 
-**Acceptance check** — Drop the response immediately after a successful insert. Retrying the same operation yields one record. Two deliberate submissions with different IDs remain distinct.
+After a lost response, the [client](src/app/save-operation.tsx) checks the ID without resending the draft or token. If the server is unreachable, **Check save status** repeats the check. A missing result closes the attempt before a new submission is allowed.
+
+**Verified** — [Browser tests](e2e/save-operations.spec.ts) dropped successful responses for both notes and credentials. Each replay left one record, and a second deliberate submission created a separate record. [Unit tests](tests/save-operations.test.ts) covered rollback, removal, delayed requests and the retention limit.
 
 ### 9. Offer a private diagnostic summary
 

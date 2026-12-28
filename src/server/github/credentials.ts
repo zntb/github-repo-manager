@@ -9,6 +9,7 @@ import { database, type AppDatabase } from "../db";
 import { accounts, credentials, repositoryCredentials, secrets, validators } from "../db/schema";
 import { RequestError } from "../http";
 import { requireRepository } from "../repository-local";
+import { newSaveId, previousSave, recordSave } from "../save-operations";
 import { encryptedSecret, readSecretBytes, requireVault } from "../vault";
 import { GitHubFailure, github, validOwner, type GitHubUser } from "./client";
 import { allowedFile, evidenceLimit } from "./stack-paths";
@@ -66,6 +67,8 @@ export function tokenProblem(value: unknown) {
 
 export async function connectCredential(request: NextRequest, fields: Record<string, unknown>) {
   const session = requireVault(request);
+  const operationId = newSaveId(fields.operationId);
+  if (previousSave(database(), operationId, "credential")) return credentialDtoList();
   const { token, ownerKind, resourceOwner, label } = fields;
   if (!validToken(token)) throw new RequestError(400, tokenProblem(token));
   if ((ownerKind !== "personal" && ownerKind !== "organization") ||
@@ -84,6 +87,7 @@ export async function connectCredential(request: NextRequest, fields: Record<str
     const id = randomUUID();
     const secret = encryptedSecret(session.key, `credential:${id}:token`, token);
     database().transaction((tx) => {
+      if (previousSave(tx, operationId, "credential")) return;
       const account = tx.insert(accounts).values({ id: randomUUID(), ...user })
         .onConflictDoUpdate({ target: accounts.nodeId, set: { login: user.login, name: user.name } })
         .returning({ id: accounts.id }).get();
@@ -92,7 +96,8 @@ export async function connectCredential(request: NextRequest, fields: Record<str
         id, accountId: account.id, label: label.trim(), ownerKind, resourceOwner: owner, secretId: secret.id,
         validation: result.observed > 0 ? "observed" : "empty", validatedAt: new Date().toISOString(),
       }).run();
-    });
+      recordSave(tx, operationId, "credential", id);
+    }, { behavior: "immediate" });
     return credentialDtoList();
   } catch (error) {
     if (GitHubFailure.is(error)) throw new RequestError(422, error.message);

@@ -68,7 +68,14 @@ test("a draft for a deleted note can be saved separately on a narrow screen", as
   await expect(alert(second)).toContainText("deleted in another tab");
   await expect(second.getByLabel("Note body")).toHaveValue("Keep this draft");
   await expect(button(second, "Load latest")).toHaveCount(0);
+  await second.route("**/api/repositories", async route => {
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    await route.abort("connectionreset");
+  }, { times: 1 });
   await button(second, "Save as new note").press("Enter");
+  await expect(second.getByText("Note saved. Confirmed after checking the catalogue.")).toBeVisible();
+  await expect(second.getByRole("article")).toHaveCount(1);
   await expect(second.getByRole("article")).toContainText("Keep this draft");
 });
 

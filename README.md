@@ -200,6 +200,16 @@ Each tab checks the vault state every few seconds and hides the values at the [l
 
 Forms compare every field they show with the saved values. When they differ, the form shows **Unsaved changes**, and the app asks before you leave the page or open a link. This includes fields that appear after the form opens. A saved or reset form starts a new baseline.
 
+### When a save response is lost
+
+When you create a note, choose **Save as new note**, or connect a credential, the app gives the submission a unique ID. If the reply is lost, the app checks that ID against the local catalogue. It never needs the note body or GitHub token for this check.
+
+- If the save succeeded, the app confirms it and refreshes the list. A later deletion or disconnection stays in effect.
+- If the check cannot reach the server, choose **Check save status** when it’s available again. The form blocks another submission until the check finishes.
+- If no save was found, review the list before trying again. An open note keeps its draft. Enter the token again for a credential. A deliberate new submission gets a new ID, even when the fields match.
+
+The tab keeps a pending ID in session storage when available, so reloading the same page can resume the check. Reloading discards unsaved form contents. The catalogue retains the latest 1,024 outcomes across notes and credentials. For an older submission, verify the record in the list before submitting again.
+
 ### Editing in two tabs
 
 When you save a note, profile name, command, runtime version, or environment variable, the app checks whether the saved version has changed since you started editing. If another tab saved first, its changes stay intact and your draft stays open.

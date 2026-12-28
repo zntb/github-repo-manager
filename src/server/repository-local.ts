@@ -6,6 +6,7 @@ import type { UnavailableRepository } from "../lib/sync";
 import { database, type AppDatabase } from "./db";
 import { bulkItems, notes, repositories, repositoryCredentials, syncRecords } from "./db/schema";
 import { RequestError } from "./http";
+import { newSaveId, previousSave, recordSave } from "./save-operations";
 
 type ReadDB = Pick<AppDatabase, "select">;
 type WriteDB = Pick<AppDatabase, "update">;
@@ -92,7 +93,14 @@ export function repositoryLocalAction(db: AppDatabase, fields: Record<string, un
       if (existing) {
         tx.update(notes).set({ ...values, revision: sql`${notes.revision} + 1` }).where(existing).run();
       } else {
-        tx.insert(notes).values({ ...values, id: randomUUID(), repositoryId, createdAt: now }).run();
+        const operationId = newSaveId(fields.operationId);
+        const previous = previousSave(tx, operationId, "note", repositoryId);
+        if (previous) return { saved: true, resultId: previous };
+        const id = randomUUID();
+        tx.insert(notes).values({ ...values, id, repositoryId, createdAt: now }).run();
+        recordSave(tx, operationId, "note", id);
+        markEdited(tx, repositoryId, now);
+        return { saved: true, resultId: id };
       }
     }
     markEdited(tx, repositoryId, now);

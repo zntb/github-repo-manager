@@ -6,6 +6,14 @@ import type { AccessCheck } from "../../lib/credentials";
 import type { Detection, PrimaryStack, StackEvidence, StackTag } from "../../lib/stack";
 import type { BulkItemResult, BulkMode, BulkPauseReason, BulkPhase, BulkStatus, CommitState, SyncFailureCode, SyncStatus } from "../../lib/sync";
 
+// Keep receipts independent of the records so replay cannot undo a deletion.
+export const saveOperations = sqliteTable("save_operation", {
+  sequence: integer().primaryKey(),
+  operationId: text("operation_id").notNull().unique(),
+  kind: text({ enum: ["note", "credential"] }).notNull(),
+  resultId: text("result_id"),
+}, table => [check("save_operation_kind", sql`${table.kind} in ('note', 'credential')`)]);
+
 export const vault = sqliteTable("vault", {
   id: integer().primaryKey(),
   version: integer().notNull(),

@@ -36,10 +36,11 @@ function trackDraft() {
   };
 }
 
-export function DraftForm({ initial, save, resetOnSave = false, onSaved, onCancel, className, children }: {
+export function DraftForm({ initial, save, resetOnSave = false, onSaved, onCancel, className, children, blocked = false }: {
   initial: Record<string, string>;
   save: (fields: Record<string, FormDataEntryValue>, submitter: string) => Promise<boolean>;
   resetOnSave?: boolean;
+  blocked?: boolean;
   onSaved?: () => void;
   onCancel?: () => void;
   className?: string;
@@ -56,7 +57,7 @@ export function DraftForm({ initial, save, resetOnSave = false, onSaved, onCance
   useEffect(() => { cancel.current = onCancel; });
 
   useEffect(() => {
-    if (!hasCancel) return;
+    if (!hasCancel || blocked || pending) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (document.querySelector('[role="alertdialog"], [role="dialog"]')) return;
@@ -65,11 +66,11 @@ export function DraftForm({ initial, save, resetOnSave = false, onSaved, onCance
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [hasCancel]);
+  }, [hasCancel, blocked, pending]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving.current) return;
+    if (saving.current || blocked) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     const fields = Object.fromEntries(data);
@@ -92,7 +93,7 @@ export function DraftForm({ initial, save, resetOnSave = false, onSaved, onCance
     }
   }
 
-  return <PostForm className={className} busy={pending} onSubmit={submit} onChange={(event) => {
+  return <PostForm className={className} busy={pending || blocked} onSubmit={submit} onChange={(event) => {
     setDirty(draftChanged(baseline.current, new FormData(event.currentTarget)));
   }}>
     {children}

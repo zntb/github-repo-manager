@@ -32,6 +32,14 @@ Keep idle and absolute expiry in [VaultSessions](src/server/vault/sessions.ts). 
 
 Register protected work with `useVaultActivity`. Cross-tab messages only invalidate local state. Keep credentials and session identifiers out of messages and browser storage. Check [session limits](tests/vault.test.ts), [two-tab expiry](e2e/vault.spec.ts) and [bulk pause and resume](e2e/bulk-sync.spec.ts) after changes.
 
+### Changes to new note and credential saves
+
+[The client](src/app/save-operation.tsx) sends a fresh UUID with each intentional creation. A retry of that request must reuse its ID. Call [the save helpers](src/server/save-operations.ts) inside the same immediate transaction as the insert. For credentials, check before GitHub validation and again in the transaction because another request can finish during validation.
+
+`POST /api/save-status` accepts only a save type and operation ID from the client. A check that finds no committed result closes that ID so a delayed write cannot succeed after the user retries. Keep the 1,024 most recent outcomes independent of the original records to handle deletion. Never put form contents, tokens, or response bodies in this table or in session storage.
+
+Use the [transaction tests](tests/save-operations.test.ts) and [browser checks](e2e/save-operations.spec.ts) to cover rollback, pruning, simultaneous requests, lost responses and deliberate repeat saves.
+
 ### Changes to notes and setup
 
 Send the revision that the editor opened with each update or delete. In the same immediate SQLite transaction, check it with [`checkRevision`](src/server/repository-local.ts), apply the write, and advance the affected revisions. A change to a variable’s actual value advances the variable revision. Changes to child records also advance the parent revision so that an earlier deletion request cannot remove new work.

@@ -100,13 +100,19 @@ test("keeps failed note drafts editable and hides setup values on vault expiry",
     await resumeRequest.promise;
     await route.continue();
   }, { times: 1 });
+  // Exercise the rejected save before the status poll replaces the editor with the locked view.
+  await page.route("**/api/vault", route => route.abort());
+  const rejected = page.waitForResponse(response => response.url().endsWith("/api/setup"));
   const saving = profile.getByRole("button", { name: "Save actual value" }).click();
   try {
     await requestStarted.promise;
     await app.advance(10 * 60_000 + 1000);
   } finally { resumeRequest.resolve(); }
   await saving;
+  expect((await rejected).status()).toBe(423);
   await expect(alert.getByRole("link", { name: "Unlock vault" })).toHaveAttribute("target", "_blank");
+  await page.unroute("**/api/vault");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.getByText("Unlock the vault to view, change, or delete setup values."))
     .toBeVisible({ timeout: 10_000 });
   await expect(page.getByLabel("Example value")).toHaveCount(0);

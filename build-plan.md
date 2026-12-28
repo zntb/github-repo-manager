@@ -232,3 +232,11 @@ On 2026-12-28, [recommendation 7](recommendations.md) added a [vault countdown, 
 At 375 and 1150 pixels wide, the warning was readable and dismissible. The desktop warning fits below the lock control in the sidebar. A simulated lock failure displayed an error and a retry succeeded. Keyboard checks confirmed that opening the dialog focused the passphrase field and Escape returned focus to **Unlock**.
 
 Windows checks passed for TypeScript, ESLint, 101 Vitest tests, the production build, startup smoke and 56 Playwright tests (54 Chromium, one Firefox smoke, one WebKit smoke). The dependency audit found zero vulnerabilities. Linux was not run locally. GitHub tests used fixtures because an authorized live token and test repository were unavailable.
+
+## Reconcile uncertain saves
+
+On 2026-12-28, [recommendation 8](recommendations.md) added [save checks for new notes and credentials](README.md#when-a-save-response-is-lost). Migration `0019_save_operations` stores the latest 1,024 outcomes. Each new record and its operation reference commit together. When a check cannot find a committed result, it closes the ID before allowing a new submission.
+
+[Browser tests](e2e/save-operations.spec.ts) dropped responses after successful inserts, retried the same requests, submitted identical data with different IDs and checked recovery after a reload. Concurrent credential requests stored one encrypted record. A failed operation insert rolled back the account, credential and token. [Unit tests](tests/save-operations.test.ts) covered removal, delayed writes, invalid IDs and pruning.
+
+Windows checks passed for TypeScript, ESLint, 104 Vitest tests, the production build, startup smoke and 60 Playwright tests (58 Chromium, one Firefox smoke, one WebKit smoke). The dependency audit found zero vulnerabilities. Linux was not run locally. GitHub tests used fixtures because an authorized live token and test repository were unavailable.

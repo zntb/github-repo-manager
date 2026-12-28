@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { DraftForm } from "../../draft-form";
+import { useSaveOperation } from "../../save-operation";
 import { useCatalogueReturnHref } from "../../repository-link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -15,21 +16,37 @@ import { EditConflict } from "./edit-conflict";
 export function RepositoryNotes({ repositoryId, notes }: { repositoryId: string; notes: Note[] }) {
   const router = useRouter();
   const [editing, setEditing] = useState<Note | "new">();
-  const [pending, setPending] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const operation = useSaveOperation("note", (outcome, error) => {
+    if (outcome === "not-saved") {
+      setMessage(error ?? "No saved note was found. Review the notes before trying again.");
+      return;
+    }
+    setEditing(undefined);
+    setConfirmation(outcome === "saved" ? "Note saved. Confirmed after checking the catalogue." :
+      "The note was saved and has since been deleted.");
+    router.refresh();
+  }, repositoryId);
+  const pending = saving || operation.blocked;
   const latest = editing && editing !== "new" ? notes.find(note => note.id === editing.id) : undefined;
   const conflict = editing && editing !== "new" && latest?.revision !== editing.revision;
 
   function edit(note?: Note | "new") {
     setMessage("");
+    setConfirmation("");
     setEditing(note);
   }
 
   async function mutate(fields: Record<string, unknown>) {
-    setPending(true);
+    setSaving(true);
     setMessage("");
+    setConfirmation("");
     try {
-      await localApi("/api/repositories", { ...fields, repositoryId });
+      if (fields.action === "saveNote" && fields.noteId === undefined) {
+        if (!await operation.create("/api/repositories", { ...fields, repositoryId })) return false;
+      } else await localApi("/api/repositories", { ...fields, repositoryId });
       setEditing(undefined);
       router.refresh();
       return true;
@@ -39,7 +56,7 @@ export function RepositoryNotes({ repositoryId, notes }: { repositoryId: string;
         router.refresh();
       } else setMessage(error instanceof Error ? error.message : "The note could not be saved.");
       return false;
-    } finally { setPending(false); }
+    } finally { setSaving(false); }
   }
 
   return (
@@ -53,7 +70,7 @@ export function RepositoryNotes({ repositoryId, notes }: { repositoryId: string;
         save={(fields, submitter) => editing === "new" || submitter === "copy"
           ? mutate({ action: "saveNote", ...fields })
           : mutate({ action: "saveNote", ...fields, noteId: editing.id, revision: editing.revision })}
-        onCancel={() => edit()}>
+        blocked={operation.blocked} onCancel={() => edit()}>
         <label htmlFor="note-title">Note title</label>
         <Input id="note-title" name="title" defaultValue={editing === "new" ? "" : editing.title} maxLength={160} required />
         <label htmlFor="note-body">Note body</label>
@@ -63,6 +80,8 @@ export function RepositoryNotes({ repositoryId, notes }: { repositoryId: string;
         <div className="inline-actions">{!conflict && <Button type="submit" disabled={pending}>Save note</Button>}
           <Button type="button" variant="outline" disabled={pending} onClick={() => edit()}>Cancel</Button></div>
       </DraftForm>}
+      {operation.feedback}
+      {confirmation && <p role="status">{confirmation}</p>}
       {message && <Alert><AlertDescription>{message}</AlertDescription></Alert>}
       {notes.length === 0 ? <p>No notes yet.</p> : notes.map(note => (
         <article className="note" key={note.id}>

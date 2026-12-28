@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -31,7 +31,8 @@ test("backs up committed WAL data and restores notes and encrypted records in a 
     orm.insert(vault).values({ id: 1, ...await wrapKey(passphrase, key) }).run();
     orm.insert(repositories).values(row).run();
     const note = "Only in committed WAL before backup";
-    repositoryLocalAction(orm, { action: "saveNote", repositoryId: row.id, title: "Backed up", body: note });
+    const submission = { action: "saveNote", repositoryId: row.id, title: "Backed up", body: note, operationId: randomUUID() };
+    const saved = repositoryLocalAction(orm, submission);
     const secret = encryptedSecret(key, "fixture:setup:actual", "backup fixture secret");
     orm.insert(secrets).values(secret).run();
     expect((await readFile(source)).includes(note)).toBe(false);
@@ -43,6 +44,8 @@ test("backs up committed WAL data and restores notes and encrypted records in a 
     const second = openDatabase(restored);
     try {
       expect(repositoryNotes(row.id, second.orm)[0].body).toBe(note);
+      expect(repositoryLocalAction(second.orm, submission)).toEqual(saved);
+      expect(repositoryNotes(row.id, second.orm)).toHaveLength(1);
       const restoredKey = await unwrapKey(passphrase, vaultEnvelope(second.orm)!);
       expect(readSecret(second.orm, restoredKey!, secret.id, secret.binding)).toBe("backup fixture secret");
     } finally { second.client.close(); }

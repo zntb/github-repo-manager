@@ -20,6 +20,7 @@
     { "idx": 15, "version": "6", "when": 1796100000015, "tag": "0015_bulk_sync_accounts", "breakpoints": true },
     { "idx": 16, "version": "6", "when": 1796100000016, "tag": "0016_edit_revisions", "breakpoints": true },
     { "idx": 17, "version": "6", "when": 1796100000017, "tag": "0017_bulk_report", "breakpoints": true },
-    { "idx": 18, "version": "6", "when": 1796100000018, "tag": "0018_credential_access", "breakpoints": true }
+    { "idx": 18, "version": "6", "when": 1796100000018, "tag": "0018_credential_access", "breakpoints": true },
+    { "idx": 19, "version": "6", "when": 1796100000019, "tag": "0019_save_operations", "breakpoints": true }
   ]
 }
