@@ -174,3 +174,11 @@ Use temporary SQLite instances, synthetic secrets, a controllable clock where ne
 The browser sends typed credentials only to the loopback API, refuses redirects, clears submitted secret fields, and requests that the browser skip autofill. The local vault passphrase stays on-device. The server sends a GitHub token only to GitHub’s API for authentication, as approved.
 
 Implementation commit `2aa600e`. TypeScript, ESLint, 38 Vitest tests, 17 Chromium Playwright tests, the production build, diff checks, and the startup smoke passed on Windows. The browser checks covered same-origin requests, credential field clearing, no-store responses, storage, and cookies.
+
+## Verified snapshots before upgrades
+
+On 2026-12-28, commit `a856597` completed [recommendation 1](recommendations.md). A populated catalogue now requires a verified SQLite snapshot before migration. Recovery supports a retry in the default folder or an existing folder chosen for this upgrade.
+
+Windows checks passed for TypeScript, ESLint, 91 Vitest tests, the production build, startup smoke, and 41 Playwright tests (39 Chromium, one Firefox smoke, one WebKit smoke). The dependency audit reported zero vulnerabilities. The staged diff passed whitespace checks.
+
+The tests restored a vault-only catalogue and a committed note while an older reader remained open. They also confirmed that failed writes and failed verification preserve the prior schema, and that recovery and health requests leave a failed upgrade paused. Linux was not run locally. GitHub tests used fixtures because an authorized live test token and repository were unavailable.
