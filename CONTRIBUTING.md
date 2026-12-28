@@ -36,7 +36,11 @@ Use the [two-tab tests](e2e/edit-conflicts.spec.ts) to check stale saves, delete
 
 The [selection query](src/server/github/sync-selection.ts) groups credentials and repository links by GitHub account. The [preview](src/lib/sync-selection.ts) counts shared repositories once. Keep the query independent of catalogue filters and pagination. Validate the preview inside the transaction that creates the run, before replacing the previous report. Preserve the saved account IDs through discovery, fallback requests, and resume.
 
-Use the [sync tests](tests/sync.test.ts) and [browser checks](e2e/bulk-sync.spec.ts) to exercise shared repositories, credentials without links, filtered retries, and accounts disconnected between preview and submission.
+Save each repository checkpoint and latest bulk result in the same transaction. The [report query](src/server/github/bulk.ts) relies on that guarantee to exclude pending items from **This run**. Apply the same filter to counts and paginated rows. Preserve the start time and login snapshot on resume.
+
+Recheck [retry eligibility](src/lib/sync.ts) inside the transaction that creates the retry. Honor persisted credential cooldowns during discovery, metadata prefetch and repository reads. Status polling must never submit another sync.
+
+Use the [sync tests](tests/sync.test.ts) and [browser checks](e2e/bulk-sync.spec.ts) to exercise shared repositories, credentials without links, filtered retries, accounts disconnected between preview and submission, and recovery after lost status updates.
 
 ## Open a pull request
 

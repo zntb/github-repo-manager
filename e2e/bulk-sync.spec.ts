@@ -83,7 +83,7 @@ test("previews all accounts independently of the filter and limits discovery, fa
   await page.reload();
   await expect(preview).not.toContainText("@alpha");
   await githubState(app.path, { shareCore: true });
-  await panel.getByRole("button", { name: "Retry incomplete syncs for selected accounts" }).click();
+  await panel.getByRole("button", { name: "Retry eligible now (1)" }).click();
   await expect(panel.getByRole("status")).toContainText("1 of 1 repositories synced successfully.");
   expect((await state()).run).toMatchObject({ accountIds: [betaId], mode: "selected" });
 });
@@ -113,6 +113,34 @@ test("a disconnected account invalidates an all-accounts preview before any sync
   await expect(panel.getByRole("status")).toContainText("1 of 1 repositories synced successfully.");
 });
 
+test("marks progress stale after repeated polling failures and recovers without resubmitting", async ({ app, page }) => {
+  await fixturePost(page.request, app.origin, "/api/vault", { action: "create", passphrase: fixturePassphrase });
+  const alpha = await fixtureCredential(page.request, app.origin);
+  await fixtureImport(page.request, app.origin, alpha);
+  await page.goto(app.origin);
+  const panel = page.getByRole("region", { name: "Bulk sync" });
+  let failures = 0;
+  let submissions = 0;
+  let online = false;
+  await page.route("**/api/sync", route => {
+    if (route.request().method() === "POST") submissions++;
+    else if (submissions && !online) {
+      failures++;
+      return route.fulfill({ status: 503 });
+    }
+    return route.continue();
+  });
+  await panel.getByRole("button", { name: "Sync all linked repositories" }).click();
+  await expect(panel.getByRole("alert")).toContainText("Sync progress is stale");
+  expect(failures).toBeGreaterThanOrEqual(3);
+  await expect(panel.getByRole("status")).toContainText("0 of 1 repositories processed");
+  await expect(panel.getByText(/remaining/)).toHaveCount(0);
+  online = true;
+  await expect(panel.getByRole("status")).toContainText("1 of 1 repositories synced successfully.");
+  await expect(panel.getByText("Sync progress is stale")).toHaveCount(0);
+  expect(submissions).toBe(1);
+});
+
 test("shows bulk outcomes, defers rate-limited work, and retries incomplete results after restart", async ({ app, page }) => {
   await fixturePost(page.request, app.origin, "/api/vault", { action: "create", passphrase: fixturePassphrase });
   const alpha = await fixtureCredential(page.request, app.origin);
@@ -122,7 +150,7 @@ test("shows bulk outcomes, defers rate-limited work, and retries incomplete resu
   await fixtureImport(page.request, app.origin, alpha);
   await fixtureImport(page.request, app.origin, alpha, "alpha/extra", "node-extra");
   await fixtureImport(page.request, app.origin, beta.find(credential => credential.label === "Beta")!.id, "beta/public", "node-beta");
-  await githubState(app.path, { rateLimit: "alpha/extra", partialFor: "beta/public" });
+  await githubState(app.path, { rateLimit: "alpha/extra", partialFor: "beta/public", retryAfter: 120 });
 
   await page.goto(app.origin);
   const summary = page.getByRole("region", { name: "Bulk sync" });
@@ -134,6 +162,18 @@ test("shows bulk outcomes, defers rate-limited work, and retries incomplete resu
   await expect(row("alpha/extra")).toContainText("Deferred");
   await expect(row("alpha/extra").getByText("Next eligible retry")).toBeVisible();
   await expect(row("beta/public")).toContainText("Partial");
+  await expect(summary.getByText("Sync requested for @alpha, @beta.")).toBeVisible();
+  await expect(summary.getByText(/^Started /).locator("time")).toHaveAttribute("datetime", /T/);
+  const counts = summary.getByLabel("Result counts");
+  await expect(counts.locator("dd")).toHaveText(["1", "0", "1", "0", "1"]);
+  const wait = row("alpha/extra").locator("time");
+  const local = await wait.evaluate(element => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "long" })
+    .format(new Date(element.getAttribute("datetime")!)));
+  await expect(wait).toHaveText(local);
+  await expect(summary.getByRole("button", { name: "Retry eligible now (1)" })).toBeEnabled();
+  await summary.getByRole("checkbox", { name: "@beta" }).uncheck();
+  await expect(summary.getByRole("button", { name: "Retry eligible now (0)" })).toBeDisabled();
+  await summary.getByRole("checkbox", { name: "All accounts" }).check();
 
   seedRepository(app.path, { id: "local", name: "local" });
   const catalogue = page.getByRole("table", { name: "Repositories" });
@@ -162,19 +202,31 @@ test("shows bulk outcomes, defers rate-limited work, and retries incomplete resu
   await summary.focus();
   await summary.press("End");
   await expect.poll(() => summary.evaluate(panel => panel.scrollTop)).toBeGreaterThan(0);
-  await expect(summary.getByRole("button", { name: "Retry incomplete syncs" })).toBeInViewport();
+  await expect(summary.getByRole("button", { name: "Retry eligible now (1)" })).toBeInViewport();
 
   await app.restart();
   await page.goto(app.origin);
   await expect(row("alpha/extra")).toContainText("Deferred");
   await githubState(app.path, {});
   await fixturePost(page.request, app.origin, "/api/vault", { action: "unlock", passphrase: fixturePassphrase });
-  await summary.getByRole("button", { name: "Retry incomplete syncs" }).click();
+  await expect(summary.getByRole("button", { name: "Retry eligible now (1)" })).toBeEnabled();
+  await app.advance(121_000);
+  await summary.getByRole("button", { name: "Retry eligible now (2)" }).click();
   await expect(summary.getByRole("status")).toContainText("Bulk sync completed successfully");
   await expect(summary.getByRole("status")).toContainText("2 of 2 repositories synced successfully.");
   await expect(row("alpha/extra")).toContainText("Complete");
   await expect(row("beta/public")).toContainText("Complete");
+  await expect(summary.getByRole("listitem")).toHaveCount(2);
+  await expect(counts.locator("dd")).toHaveText(["2", "0", "0", "0", "0"]);
+  await summary.getByRole("link", { name: "Latest per repository" }).click();
+  await expect(summary.getByRole("listitem")).toHaveCount(3);
+  await expect(counts.locator("dd")).toHaveText(["3", "0", "0", "0", "0"]);
   await expect(row("alpha/core")).toContainText("Complete");
+  await page.reload();
+  await expect(summary.getByRole("listitem")).toHaveCount(3);
+  await summary.getByRole("link", { name: "This run" }).click();
+  await expect(summary.getByRole("listitem")).toHaveCount(2);
+  await expect(row("alpha/core")).toHaveCount(0);
 });
 
 test("discovers all connected accounts from an empty catalogue and flags unavailable repositories", async ({ app, page }) => {
@@ -267,7 +319,7 @@ test("a missing fork can be removed from the bulk report after confirmation and 
   await expect(panel.getByRole("status")).toContainText("Removed alpha/extra");
   await expect(panel.getByRole("status")).toContainText("2 of 2");
   await expect(fork).toHaveCount(0);
-  await expect(panel.getByRole("button", { name: /Retry incomplete/ })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: /Retry eligible now/ })).toHaveCount(0);
   await page.reload();
   await expect(panel.getByRole("status")).toContainText("2 of 2");
   await discover.click();

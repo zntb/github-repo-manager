@@ -60,3 +60,22 @@ test("defers the affected credential until the documented retry interval without
     expect(mock).toHaveBeenCalledTimes(3);
   } finally { vi.useRealTimers(); }
 });
+
+test("waits for the later GitHub reset and falls back to one minute without retry headers", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-01T10:00:00Z"));
+  try {
+    const reset = Date.now() + 90_000;
+    const mock = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 403, headers: {
+        "retry-after": "5", "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(reset / 1000),
+      } }))
+      .mockResolvedValueOnce(Response.json({ message: "Secondary rate limit" }, { status: 403 }));
+    const client = new GitHubClient(mock);
+    await expect(client.repository("primary", repo)).rejects.toMatchObject({ retryAt: reset });
+    await expect(client.repository("secondary", repo)).rejects.toMatchObject({ retryAt: Date.now() + 60_000 });
+    vi.setSystemTime(reset - 1);
+    await expect(client.repository("primary", repo)).rejects.toMatchObject({ retryAt: reset });
+    expect(mock).toHaveBeenCalledTimes(2);
+  } finally { vi.useRealTimers(); }
+});

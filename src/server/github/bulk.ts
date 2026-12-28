@@ -1,17 +1,19 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, count, eq, exists, inArray, isNull, ne, notInArray } from "drizzle-orm";
+import { and, count, eq, exists, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import type { RemoteRepository } from "../../lib/repository";
-import type { BulkItemResult, BulkMode, BulkPauseReason, BulkRun, BulkState, SyncOutcome } from "../../lib/sync";
+import { retrySelection, type BulkItemResult, type BulkMode, type BulkPauseReason, type BulkRun,
+  type BulkState, type SyncOutcome } from "../../lib/sync";
 import { pageWindow } from "../../lib/pagination";
 import { syncSelection } from "../../lib/sync-selection";
 import type { AppDatabase, AppTransaction } from "../db";
-import { bulkItems, bulkResults, bulkRuns, credentials, repositories, repositoryCredentials } from "../db/schema";
+import { accounts, bulkItems, bulkResults, bulkRuns, credentials, repositories, repositoryCredentials } from "../db/schema";
 import { RequestError } from "../http";
 import { unavailableRepositories } from "../repository-local";
 import { readSecretBytes } from "../vault";
 import { GitHubFailure, github } from "./client";
 import { discoverConnection } from "./imports";
+import { saveCooldown } from "./credentials";
 import { syncRepository } from "./sync";
 import { syncAccounts } from "./sync-selection";
 
@@ -51,19 +53,39 @@ function recoverRun(tx: AppTransaction) {
   }).where(eq(bulkRuns.id, row.id)).returning().get();
 }
 
-export function bulkState(db: AppDatabase, reportPage = 1): BulkState {
+function retryOptions(tx: AppTransaction) {
+  const now = Date.now();
+  return tx.select({
+    repositoryId: bulkResults.repositoryId, accountId: credentials.accountId,
+    waitUntil: sql<number | null>`nullif(min(case when ${credentials.rateLimitedUntil} > ${now}
+      then ${credentials.rateLimitedUntil} else 0 end), 0)`,
+  }).from(bulkResults)
+    .innerJoin(repositoryCredentials, eq(repositoryCredentials.repositoryId, bulkResults.repositoryId))
+    .innerJoin(credentials, eq(credentials.id, repositoryCredentials.credentialId))
+    .where(ne(bulkResults.status, "complete"))
+    .groupBy(bulkResults.repositoryId, credentials.accountId).all();
+}
+
+export function bulkState(db: AppDatabase, reportPage = 1, latest = false): BulkState {
   return db.transaction((tx) => {
     const row = tx.select().from(bulkRuns).get();
     const run = row ? interruptedRun(row) : row;
     const linked = exists(tx.select({ id: repositoryCredentials.repositoryId }).from(repositoryCredentials)
-      .innerJoin(credentials, eq(credentials.id, repositoryCredentials.credentialId))
-      .where(and(eq(repositoryCredentials.repositoryId, bulkResults.repositoryId),
-        run?.accountIds ? inArray(credentials.accountId, run.accountIds) : undefined)));
-    const reportFilter = run?.accountIds ? linked : undefined;
-    const total = tx.select({ total: count() }).from(bulkResults).where(reportFilter).get()!.total;
+      .where(eq(repositoryCredentials.repositoryId, bulkResults.repositoryId)));
+    // saveResult writes both records atomically. A queued item can still have an older bulk result.
+    const reportFilter = run && !latest ? exists(tx.select({ id: bulkItems.targetId }).from(bulkItems)
+      .where(and(eq(bulkItems.runId, run.id), eq(bulkItems.kind, "repository"),
+        eq(bulkItems.targetId, bulkResults.repositoryId), isNotNull(bulkItems.result)))) : undefined;
+    const counts = { refreshed: 0, unchanged: 0, partial: 0, failed: 0, deferred: 0 };
+    const groups = tx.select({ status: bulkResults.status, unchanged: bulkResults.unchanged, total: count() })
+      .from(bulkResults).where(reportFilter).groupBy(bulkResults.status, bulkResults.unchanged).all();
+    for (const group of groups) {
+      const key = group.status === "complete" ? group.unchanged ? "unchanged" : "refreshed" : group.status;
+      counts[key] += group.total;
+    }
+    const total = Object.values(counts).reduce((sum, value) => sum + value, 0);
     const { page, pages, size, offset } = pageWindow(reportPage, total);
-    const hasIncomplete = Boolean(tx.select({ id: bulkResults.repositoryId }).from(bulkResults)
-      .where(and(ne(bulkResults.status, "complete"), linked)).limit(1).get());
+    const retries = retryOptions(tx);
     const summary = tx.select({
       repositoryId: bulkResults.repositoryId, status: bulkResults.status, message: bulkResults.message,
       failureCode: bulkResults.failureCode, retryAt: bulkResults.retryAt,
@@ -72,8 +94,8 @@ export function bulkState(db: AppDatabase, reportPage = 1): BulkState {
     }).from(bulkResults).innerJoin(repositories, eq(repositories.id, bulkResults.repositoryId))
       .where(reportFilter)
       .orderBy(bulkResults.position, repositories.fullName, repositories.id).limit(size).offset(offset).all();
-    const report = { page, pages };
-    if (!run) return { run: null, summary, report, hasIncomplete };
+    const report = { page, pages, latest: latest || !run, counts };
+    if (!run) return { run: null, summary, report, retries };
     const items = tx.select().from(bulkItems).where(eq(bulkItems.runId, run.id)).orderBy(bulkItems.position).all();
     const repos = items.filter(item => item.kind === "repository");
     const reviews = new Map<string, string>();
@@ -99,8 +121,9 @@ export function bulkState(db: AppDatabase, reportPage = 1): BulkState {
     return {
       summary,
       report,
-      hasIncomplete,
+      retries,
       run: {
+        startedAt: run.startedAt, logins: run.logins,
         id: run.id, accountIds: run.accountIds, mode: run.mode, status: run.status, phase: run.phase,
         cancelRequested: run.cancelRequested, pauseReason: run.pauseReason,
         total: repos.length, processed: repos.filter(item => item.result).length,
@@ -122,13 +145,15 @@ function enqueue(tx: AppTransaction, runId: string, kind: Item["kind"], targets:
 }
 
 function selectRepositories(tx: AppTransaction, requested?: string[] | "incomplete", accountIds?: string[]) {
+  const eligible = requested === "incomplete" ? retrySelection(retryOptions(tx), accountIds).ready : null;
   const ids = requested === "incomplete" ? tx.select({ id: bulkResults.repositoryId }).from(bulkResults)
     .where(ne(bulkResults.status, "complete")) : requested;
   return tx.selectDistinct({ id: repositories.id, label: repositories.fullName }).from(repositories)
     .innerJoin(repositoryCredentials, eq(repositoryCredentials.repositoryId, repositories.id))
     .innerJoin(credentials, eq(credentials.id, repositoryCredentials.credentialId))
     .where(and(ids ? inArray(repositories.id, ids) : undefined, accountIds && inArray(credentials.accountId, accountIds)))
-    .orderBy(repositories.fullName, repositories.id).all();
+    .orderBy(repositories.fullName, repositories.id).all()
+    .filter(repo => !eligible || eligible.has(repo.id));
 }
 
 function checkAccounts(tx: AppTransaction, accountIds: string[]) {
@@ -159,16 +184,20 @@ export function startBulk(db: AppDatabase, mode: BulkMode, requested?: string[] 
       checkAccounts(tx, accountIds);
     }
     const selected = accountIds && inArray(credentials.accountId, accountIds);
+    const logins = tx.selectDistinct({ login: accounts.login }).from(accounts)
+      .innerJoin(credentials, eq(credentials.accountId, accounts.id)).where(selected).orderBy(accounts.login).all();
     tx.delete(bulkRuns).run();
     const discovering = mode === "connections" || mode === "connections-full";
     const targets = discovering ? tx.select({ id: credentials.id, label: credentials.label, owner: credentials.resourceOwner })
       .from(credentials).where(selected).orderBy(credentials.resourceOwner, credentials.label, credentials.id).all()
       .map(connection => ({ id: connection.id, label: `${connection.label} (${connection.owner})` }))
       : selectRepositories(tx, requested, accountIds);
+    if (!targets.length && requested === "incomplete") throw new RequestError(409, "No incomplete repositories are eligible to retry now.");
     if (!targets.length) throw new RequestError(409, discovering
       ? "Connect a GitHub account before syncing."
       : "No selected repositories have a linked credential.");
     tx.insert(bulkRuns).values({
+      startedAt: new Date().toISOString(), logins: logins.map(account => account.login),
       id, mode, accountIds, status: "running", phase: discovering ? "discovery" : "repositories", runnerPid: process.pid,
     }).run();
     enqueue(tx, id, discovering ? "connection" : "repository", targets);
@@ -212,7 +241,8 @@ function saveResult(tx: AppTransaction, item: Item, result: BulkItemResult, mode
   const previous = mode === "selected" || mode === "visible"
     ? tx.select({ position: bulkResults.position }).from(bulkResults).where(eq(bulkResults.repositoryId, item.targetId)).get()
     : undefined;
-  const values = { ...outcome, position: previous?.position ?? item.position };
+  const values = { ...outcome, unchanged: outcome.unchanged ?? false, retryAt: outcome.retryAt ?? null,
+    position: previous?.position ?? item.position };
   tx.insert(bulkResults).values(values).onConflictDoUpdate({ target: bulkResults.repositoryId, set: values }).run();
 }
 
@@ -235,12 +265,7 @@ function nextItem(db: AppDatabase, id: string) {
     }
     const repository = pending("repository");
     if (repository) return { run, item: repository };
-    const allAccounts = !run.accountIds || !tx.select({ id: credentials.id }).from(credentials)
-      .where(notInArray(credentials.accountId, run.accountIds)).limit(1).get();
-    if (allAccounts && (run.mode === "linked" || run.mode === "connections" || run.mode === "connections-full")) {
-      tx.delete(bulkResults).where(notInArray(bulkResults.repositoryId, tx.select({ id: bulkItems.targetId })
-        .from(bulkItems).where(and(eq(bulkItems.runId, id), eq(bulkItems.kind, "repository"))))).run();
-    }
+    // Keep earlier results for local-only entries until the repository itself is removed.
     tx.update(bulkRuns).set({ status: "completed", runnerPid: null }).where(eq(bulkRuns.id, id)).run();
   }, { behavior: "immediate" });
 }
@@ -270,7 +295,7 @@ async function prefetchFreshMetadata(db: AppDatabase, runId: string, key: () => 
     nodeByRepository.set(row.id, row.nodeId);
     repositoryByNode.set(row.nodeId, row.id);
   }
-  const links = db.select({ repositoryId: repositoryCredentials.repositoryId, id: credentials.id,
+  const links = db.select({ repositoryId: repositoryCredentials.repositoryId, id: credentials.id, revision: credentials.revision,
     ownerKind: credentials.ownerKind, resourceOwner: credentials.resourceOwner,
     secretId: credentials.secretId, rateLimitedUntil: credentials.rateLimitedUntil })
     .from(repositoryCredentials).innerJoin(credentials, eq(credentials.id, repositoryCredentials.credentialId))
@@ -308,6 +333,7 @@ async function prefetchFreshMetadata(db: AppDatabase, runId: string, key: () => 
       }
     } catch (error) {
       if (error instanceof RequestError && error.status === 423) throw error;
+      if (GitHubFailure.is(error) && error.code === "rate-limit") saveCooldown(db, credential, error);
       if (!GitHubFailure.is(error) && !(error instanceof RequestError)) throw error;
     } finally {
       token?.fill(0);

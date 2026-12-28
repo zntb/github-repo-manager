@@ -10,6 +10,7 @@ import { requireRepository } from "../repository-local";
 import { readSecretBytes } from "../vault";
 import { GitHubFailure, github, type GitHubClient, type SnapshotCache, type SnapshotValidator, type Token } from "./client";
 import { detectorVersion, emptyDetection, reusableDetection, scanStack } from "./detector";
+import { saveCooldown } from "./credentials";
 
 type SnapshotClient = Pick<GitHubClient, "repository" | "latestCommit"> & Partial<Pick<GitHubClient, "contents" | "languages">>;
 type SyncCheckpoint = (tx: AppTransaction, outcome: SyncOutcome) => void;
@@ -120,9 +121,8 @@ function writeSnapshots(db: AppDatabase, initial: RemoteRepository & { id: strin
         ...(failure ? {} : { lastSuccessAt: at }),
       }).where(link).run();
       if (failure?.code === "rate-limit") {
-        const delay = failure.retryAt ?? Date.now() + 60_000;
-        tx.update(credentials).set({ rateLimitedUntil: delay }).where(eq(credentials.id, id)).run();
-        if (failure.retryAt !== undefined) earliestRetry = Math.min(earliestRetry ?? failure.retryAt, failure.retryAt);
+        const delay = saveCooldown(tx, observation, failure);
+        earliestRetry = Math.min(earliestRetry ?? delay, delay);
       }
       for (const entry of observation.validation) {
         tx.insert(validators).values({ ...entry, repositoryId, credentialId: id, credentialRevision: revision })
@@ -166,7 +166,8 @@ function writeSnapshots(db: AppDatabase, initial: RemoteRepository & { id: strin
       syncedMetadata: complete && staged?.metadata ? staged.metadata : existing?.syncedMetadata ?? null,
     };
     tx.insert(syncRecords).values({ repositoryId, ...update }).onConflictDoUpdate({ target: syncRecords.repositoryId, set: update }).run();
-    const outcome = { repositoryId, status, message, failureCode, retryAt, attemptedAt };
+    const outcome = { repositoryId, status, message, failureCode, retryAt, attemptedAt,
+      unchanged: complete && staged.unchanged === true };
     for (const checkpoint of checkpoints) checkpoint(tx, outcome);
     return outcome;
   });

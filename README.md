@@ -223,6 +223,19 @@ If you know the repository or fork was deleted, select **Remove from catalogue**
 
 The **Bulk sync** panel shows saved progress across tabs. An active run also shows how many items remain and an estimated time, measured from the pace of the current run. If the server stops or the vault session expires, unlock the vault and choose **Resume bulk sync** to continue the pending work. **Cancel bulk sync** lets the current item finish and cancels the rest. Finish or cancel the current run before starting another.
 
+After three consecutive failed status checks, **Sync progress is stale** appears. The panel keeps the last known progress, hides the estimate and checks again automatically. The sync may still be running. Wait for the warning to clear before deciding whether work needs to resume.
+
+### Read bulk results and retry
+
+The latest run shows the requested accounts and its start time in your browser’s time zone. Resuming keeps the original start time. Runs saved before this update have no recorded start time.
+
+- **This run** shows only finished repository attempts in the latest run. If you retry two of ten repositories, the list starts empty and grows to two.
+- **Latest per repository** shows the most recent bulk result and attempt time for each repository across accounts. In that example, all ten results remain available. A sync from Overview updates the catalogue separately.
+
+Counts cover every page of the selected view. **Refreshed** and **Unchanged** both count as complete. Unchanged means the app reused verified data after checking GitHub metadata.
+
+**Retry eligible now** counts incomplete bulk results across all pages and runs for the currently selected accounts. A shared repository counts once if any selected credential can try now. If every selected credential for a repository is rate-limited, the panel shows the next retry time in your time zone. The count updates automatically. Choose the button to retry when ready.
+
 | Outcome  | Meaning                                                                                                                                       |
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | Complete | GitHub metadata, the default-branch commit, and applicable stack evidence were checked. A confirmed empty repository also counts as complete. |
@@ -246,7 +259,7 @@ Use **Compact rows** for a long catalogue. It cuts the cell padding and hides th
 
 Choose **Export CSV** on the catalogue to save the rows that match the current filters. The file holds repository names, owners, visibility, stacks, personal tags, sync state, and note counts. It never holds tokens or setup values. Use `/api/export?format=json` for the same fields as JSON.
 
-Apply the filters you want, open **Saved views**, and choose **Save current view** after entering a name. The saved link opens the same filters, sort, and grouping at the first page. Catalogue and bulk results each show up to 50 entries per page. **Retry visible incomplete syncs** uses the current catalogue page. **Retry incomplete syncs** in the bulk panel covers all incomplete linked repositories in the report.
+Apply the filters you want, open **Saved views**, and choose **Save current view** after entering a name. The saved link opens the same filters, sort, and grouping at the first page. Catalogue and bulk results each show up to 50 entries per page. **Retry visible incomplete syncs** uses the current catalogue page. Use [**Retry eligible now**](#read-bulk-results-and-retry) for incomplete bulk results across pages.
 
 ## Health check
 

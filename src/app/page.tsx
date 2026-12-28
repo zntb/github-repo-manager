@@ -78,7 +78,8 @@ export default async function CataloguePage({ searchParams }: {
   const entries = filterCatalogue(catalogue, filters);
   const page = pageWindow(readPage(params.page), entries.length);
   const reportPage = readPage(params.report);
-  const bulk = bulkState(db, reportPage);
+  const latest = params.results === "latest";
+  const bulk = bulkState(db, reportPage, latest);
   const ordered = filters.group ? Array.from(groupCatalogue(entries).values()).flat() : entries;
   const visibleEntries = ordered.slice(page.offset, page.offset + page.size);
   const visibleRetries = visibleEntries.filter(entry => entry.access !== "local" &&
@@ -205,7 +206,7 @@ export default async function CataloguePage({ searchParams }: {
           <p className="result-count" role="status">{entries.length} of {catalogue.length} {catalogue.length === 1 ? "repository" : "repositories"}</p>
         </>
       )}
-      <BulkSync key={reportPage} accounts={connected} filteredAccountId={filters.account}
+      <BulkSync latest={latest} accounts={connected} filteredAccountId={filters.account}
         initial={bulk} visibleRetries={visibleRetries} query={query} cataloguePage={page.page} reportPage={reportPage}>
         {catalogue.length > 0 && (entries.length === 0 ? <Empty className="empty"><EmptyDescription>{filters.attention
             ? "No repositories needing attention match these filters."
@@ -215,7 +216,7 @@ export default async function CataloguePage({ searchParams }: {
                 <h2>{stack}</h2><RepositoryList entries={rows} /></section>
             ))
           ) : <div className={filters.compact ? "table-wrap compact" : "table-wrap"}><RepositoryList entries={visibleEntries} /></div>)}
-        <Pagination window={page} label="Catalogue pages" href={next => catalogueHref(query, next, bulk.report.page)} />
+        <Pagination window={page} label="Catalogue pages" href={next => catalogueHref(query, next, bulk.report.page, latest)} />
       </BulkSync>
     </>
   );

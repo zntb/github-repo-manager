@@ -7,7 +7,10 @@ import { requireVault } from "@/server/vault";
 import { cookieName, vaultSessions } from "@/server/vault/sessions";
 import { readPage } from "@/lib/pagination";
 
-export const GET = localRoute(request => json(bulkState(database(), readPage(request.nextUrl.searchParams.get("report")))));
+export const GET = localRoute(request => {
+  const params = request.nextUrl.searchParams;
+  return json(bulkState(database(), readPage(params.get("report")), params.get("results") === "latest"));
+});
 
 export const POST = localRoute(async (request) => {
   const { repositoryId, action, ids, runId, visible, accountIds, preview } = await readObject(request);

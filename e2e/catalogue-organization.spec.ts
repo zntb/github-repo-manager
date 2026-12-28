@@ -128,6 +128,12 @@ test("paginates grouped catalogue rows and bulk results while keeping retries sc
   await expect(page).toHaveURL(initialUrl);
   await expect(rows.first()).toHaveText("alpha/repo-120");
   await expect(page.getByRole("combobox", { name: "Owner", exact: true })).toHaveValue("alpha");
-  await bulk.getByRole("button", { name: "Retry incomplete syncs", exact: true }).click();
+  await bulk.getByRole("button", { name: "Retry eligible now (2)", exact: true }).click();
   await expect(bulk.getByRole("alert")).toContainText("0 of 2 repositories synced successfully.");
+  await expect(reportRows).toHaveCount(2);
+  await bulk.getByRole("link", { name: "Latest per repository" }).click();
+  await expect(reportPages).toContainText("Page 1 of 3");
+  await reportPages.getByRole("link", { name: "Next" }).click();
+  await expect(reportRows.first()).toContainText("alpha/repo-51");
+  await expect(bulk.getByLabel("Result counts").locator("dd")).toHaveText(["118", "0", "0", "2", "0"]);
 });

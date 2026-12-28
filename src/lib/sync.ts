@@ -23,6 +23,7 @@ export interface CommitSnapshot {
 
 export interface SyncOutcome extends SyncFailure {
   repositoryId: string;
+  unchanged?: boolean;
   status: SyncStatus;
   message: string;
   attemptedAt: string;
@@ -46,6 +47,8 @@ export interface UnavailableRepository {
 
 export interface BulkRun {
   id: string;
+  startedAt: string | null;
+  logins: string[] | null;
   accountIds: string[] | null;
   mode: BulkMode;
   status: BulkStatus;
@@ -61,11 +64,35 @@ export interface BulkRun {
     errors: Array<SyncFailure & { id: string; connection: string; message: string }> };
 }
 
+export interface RetryOption {
+  repositoryId: string;
+  accountId: string;
+  waitUntil: number | null;
+}
+
+/** One ready credential among the selected accounts is enough for a shared repository. */
+export function retrySelection(options: RetryOption[], accountIds?: string[]) {
+  const selected = accountIds && new Set(accountIds);
+  const earliest = new Map<string, number>();
+  for (const { repositoryId, accountId, waitUntil } of options) {
+    if (selected && !selected.has(accountId)) continue;
+    earliest.set(repositoryId, Math.min(earliest.get(repositoryId) ?? Infinity, waitUntil ?? 0));
+  }
+  const ready = new Set<string>();
+  let next: number | null = null;
+  for (const [id, time] of earliest) {
+    if (!time) ready.add(id);
+    else if (next === null || time < next) next = time;
+  }
+  return { ready, waiting: earliest.size - ready.size, next };
+}
+
 export interface BulkState {
   run: BulkRun | null;
   summary: Array<SyncOutcome & { fullName: string; linked: boolean }>;
-  report: { page: number; pages: number };
-  hasIncomplete: boolean;
+  report: { page: number; pages: number; latest: boolean;
+    counts: Record<"refreshed" | "unchanged" | "partial" | "failed" | "deferred", number> };
+  retries: RetryOption[];
 }
 
 export const syncLabels: Record<SyncStatus, string> = {

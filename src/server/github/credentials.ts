@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import type { NextRequest } from "next/server";
 import { database, type AppDatabase } from "../db";
 import { accounts, credentials, repositoryCredentials, secrets, validators } from "../db/schema";
@@ -10,6 +10,16 @@ import { encryptedSecret, requireVault } from "../vault";
 import { GitHubFailure, github, validOwner, type GitHubUser } from "./client";
 
 type Credential = typeof credentials.$inferSelect;
+
+export function saveCooldown(db: Pick<AppDatabase, "update">, credential: Pick<Credential, "id" | "revision">,
+  failure: GitHubFailure) {
+  const until = failure.retryAt ?? Date.now() + 60_000;
+  const saved = db.update(credentials).set({
+    rateLimitedUntil: sql`max(coalesce(${credentials.rateLimitedUntil}, 0), ${until})`,
+  }).where(and(eq(credentials.id, credential.id), eq(credentials.revision, credential.revision)))
+    .returning({ until: credentials.rateLimitedUntil }).get();
+  return saved?.until ?? until;
+}
 
 export function getCredential(id: string, db: Pick<AppDatabase, "select"> = database()) {
   const saved = db.select().from(credentials).where(eq(credentials.id, id)).get();

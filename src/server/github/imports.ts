@@ -8,7 +8,7 @@ import { repositories, repositoryCredentials, syncRecords } from "../db/schema";
 import { RequestError } from "../http";
 import { readSecretBytes, requireVault } from "../vault";
 import { GitHubFailure, github, repositoryLocator } from "./client";
-import { getCredential } from "./credentials";
+import { getCredential, saveCooldown } from "./credentials";
 
 function importCandidates(value: unknown): Array<RepositoryLocator & { nodeId: string }> {
   if (!Array.isArray(value) || value.length === 0 || value.length > 100) {
@@ -60,6 +60,9 @@ export async function discoverConnection(db: AppDatabase, key: () => Buffer, id:
   checkpoint: (tx: AppTransaction, added: number) => void,
   onImported?: (credentialId: string, saved: Array<{ id: string; metadata: RemoteRepository }>) => void) {
   const credential = getCredential(id, db);
+  if (credential.rateLimitedUntil && credential.rateLimitedUntil > Date.now()) {
+    throw new GitHubFailure("rate-limit", undefined, credential.rateLimitedUntil);
+  }
   const token = readSecretBytes(db, key(), credential.secretId, `credential:${id}:token`);
   const discovered = new Map<string, RemoteRepository>();
   try {
@@ -70,6 +73,9 @@ export async function discoverConnection(db: AppDatabase, key: () => Buffer, id:
       for (const entry of result.repositories) discovered.set(entry.nodeId, entry);
       page = result.next;
     }
+  } catch (error) {
+    if (GitHubFailure.is(error) && error.code === "rate-limit") saveCooldown(db, credential, error);
+    throw error;
   } finally {
     token.fill(0);
   }
@@ -95,6 +101,9 @@ export async function discoveryAction(request: NextRequest, fields: Record<strin
   const { action, credentialId } = fields;
   if (typeof credentialId !== "string") throw new RequestError(400, "Select a credential.");
   const credential = getCredential(credentialId);
+  if (credential.rateLimitedUntil && credential.rateLimitedUntil > Date.now()) {
+    throw new RequestError(422, new GitHubFailure("rate-limit").message);
+  }
   const token = readSecretBytes(database(), session.key, credential.secretId, `credential:${credential.id}:token`);
   try {
     if (action === "discover") {
@@ -127,6 +136,7 @@ export async function discoveryAction(request: NextRequest, fields: Record<strin
           saved.push(entry.nodeId);
         } catch (error) {
           if (!(GitHubFailure.is(error))) throw error;
+          if (error.code === "rate-limit") saveCooldown(database(), credential, error);
           errors.push({ nodeId: candidate.nodeId, message: error.message });
           if (error.code === "rate-limit" || error.code === "auth" || error.code === "offline") break;
         }
@@ -135,6 +145,7 @@ export async function discoveryAction(request: NextRequest, fields: Record<strin
     }
     throw new RequestError(400, "Choose a discovery or import action.");
   } catch (error) {
+    if (GitHubFailure.is(error) && error.code === "rate-limit") saveCooldown(database(), credential, error);
     if (GitHubFailure.is(error)) throw new RequestError(422, error.message);
     throw error;
   } finally {

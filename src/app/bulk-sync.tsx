@@ -1,17 +1,19 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { syncLabels, type BulkState, type BulkRun, type UnavailableRepository } from "@/lib/sync";
+import { retrySelection, syncLabels, type BulkState, type BulkRun, type UnavailableRepository } from "@/lib/sync";
 import { syncSelection, type SyncAccount } from "@/lib/sync-selection";
 import { durationLabel } from "@/lib/relative-time";
 import { LocalApiError, localApi } from "./client-http";
 import { PostForm } from "./post-form";
 import { ConfirmDialog } from "./confirm-dialog";
 import { SyncRecovery } from "./sync-recovery";
+import { LocalTime } from "./local-time";
 import { SyncAccounts } from "./sync-accounts";
 import { Pagination } from "./pagination";
 import { catalogueHref } from "@/lib/catalogue";
@@ -28,7 +30,7 @@ const pauseMessages = {
   "local-error": "A local error interrupted the run. Resume to try the pending work again.",
 };
 
-export function BulkSync({ accounts, filteredAccountId, initial, visibleRetries, query, cataloguePage, reportPage, children }: {
+export function BulkSync({ accounts, filteredAccountId, initial, visibleRetries, query, cataloguePage, reportPage, latest, children }: {
   accounts: SyncAccount[];
   filteredAccountId: string;
   initial: BulkState;
@@ -36,24 +38,42 @@ export function BulkSync({ accounts, filteredAccountId, initial, visibleRetries,
   query: string;
   cataloguePage: number;
   reportPage: number;
+  latest: boolean;
   children: ReactNode;
 }) {
   const router = useRouter();
+  const params = new URLSearchParams();
+  if (reportPage > 1) params.set("report", String(reportPage));
+  if (latest) params.set("results", "latest");
+  const endpoint = params.size ? `/api/sync?${params}` : "/api/sync";
+  const [reportEndpoint, setReportEndpoint] = useState(endpoint);
   const [bulk, setBulk] = useState(initial);
+  // Keep the account selection when paging or switching views.
+  if (reportEndpoint !== endpoint) {
+    setReportEndpoint(endpoint);
+    setBulk(initial);
+  }
+  const [pollFailures, setPollFailures] = useState(0);
+  const staleProgress = pollFailures >= 3;
   const [pending, setPending] = useState(false);
   const [removing, setRemoving] = useState<UnavailableRepository>();
   const [removed, setRemoved] = useState("");
   const [selected, setSelected] = useState<string[] | undefined>(() => {
     const saved = initial.run?.accountIds;
-    if (!saved || (!initial.hasIncomplete && initial.run?.status === "completed")) return;
+    if (!saved || (initial.run?.status === "completed" && !initial.retries.some(option => saved.includes(option.accountId)))) return;
     if (saved.length !== accounts.length || !accounts.every(account => saved.includes(account.id))) return saved;
   });
   const [error, setError] = useState<{ message: string; locked: boolean; visible: boolean; removal?: boolean; stale?: boolean }>();
-  const { run, summary } = bulk;
+  const { run, summary, report } = bulk;
   const running = run?.status === "running";
   const active = running || run?.status === "paused";
   const accountIds = active ? run.accountIds ?? undefined : selected;
   const selection = syncSelection(accounts, accountIds);
+  const retries = retrySelection(bulk.retries, selection.accounts.map(account => account.id));
+  const runAccounts = run?.logins?.map(login => `@${login}`) ?? run?.accountIds?.map(id => {
+    const account = accounts.find(item => item.id === id);
+    return account ? `@${account.login}` : "a disconnected account";
+  });
   const logins = selection.accounts.map(account => `@${account.login}`).join(", ");
   const filtered = accounts.find(account => account.id === filteredAccountId);
   const differs = filtered && (selection.accounts.length !== 1 || selection.accounts[0].id !== filtered.id);
@@ -70,7 +90,6 @@ export function BulkSync({ accounts, filteredAccountId, initial, visibleRetries,
   const [estimate, setEstimate] = useState<{ count: number; seconds: number | null }>({ count: 0, seconds: null });
   const panel = useRef<HTMLElement>(null);
   const visibleFeedback = useRef<HTMLDivElement>(null);
-  const endpoint = reportPage > 1 ? `/api/sync?report=${reportPage}` : "/api/sync";
 
   /** Remaining count and estimate from the pace since the panel first saw this run. */
   function measure(state: BulkState) {
@@ -97,13 +116,17 @@ export function BulkSync({ accounts, filteredAccountId, initial, visibleRetries,
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
       try {
-        const updated = await localApi<BulkState>(endpoint);
+        const updated = await localApi<BulkState>(endpoint, undefined, AbortSignal.timeout(10_000));
         if (!stopped) {
+          setPollFailures(0);
           setBulk(updated);
           setEstimate(measure(updated));
         }
       } catch {
-        // Retry the status request when the local server is reachable again.
+        if (!stopped) {
+          sample.current = null;
+          setPollFailures(count => Math.min(count + 1, 3));
+        }
       } finally {
         if (!stopped) timer = setTimeout(poll, running ? 450 : 1800);
       }
@@ -129,13 +152,15 @@ export function BulkSync({ accounts, filteredAccountId, initial, visibleRetries,
     setError(undefined);
     setRemoved("");
     try {
-      const updated = await localApi<BulkState>(endpoint, {
+      const updated = await localApi<BulkState>("/api/sync", {
         accountIds: action === "cancel" || action === "resume" ? undefined : accountIds,
         preview: action === "cancel" || action === "resume" ? undefined : selection.accounts.map(account => account.version),
         action, ids, visible: scoped || undefined, runId: action === "cancel" || action === "resume" ? run?.id : undefined,
       });
+      setPollFailures(0);
       setBulk(updated);
       setEstimate(measure(updated));
+      if (latest || reportPage > 1) router.replace(catalogueHref(query, cataloguePage), { scroll: false });
     } catch (error) {
       const stale = error instanceof LocalApiError && error.code === "stale";
       if (stale) {
@@ -174,10 +199,7 @@ export function BulkSync({ accounts, filteredAccountId, initial, visibleRetries,
     {run?.status === "completed" && <Alert role={succeeded ? "status" : "alert"} variant={succeeded ? "default" : "destructive"}>
       <AlertTitle>{succeeded ? "Bulk sync completed successfully" : reviewOnly ? "Bulk sync needs review" : "Bulk sync incomplete"}</AlertTitle>
       <AlertDescription>
-        {run.accountIds && <p>Sync requested for {run.accountIds.map(id => {
-          const account = accounts.find(item => item.id === id);
-          return account ? `@${account.login}` : "a disconnected account";
-        }).join(", ")}.</p>}
+        {visible && runAccounts && <p>Sync requested for {runAccounts.join(", ")}.</p>}
         {removed && <p>{removed}</p>}
         <p>{run.completed} of {run.total} repositories synced successfully.</p>
         {(run.mode === "connections" || run.mode === "connections-full") &&
@@ -277,6 +299,17 @@ export function BulkSync({ accounts, filteredAccountId, initial, visibleRetries,
           </PostForm>
         </>}
       </div>
+      {run && <div className="mt-4 grid gap-1 text-sm">
+        <h3 className="font-semibold">Latest bulk run</h3>
+        <p>Sync requested for {runAccounts?.join(", ") ?? "all accounts"}.</p>
+        <p className="text-muted-foreground">{run.startedAt
+          ? <>Started <LocalTime value={run.startedAt} /></> : "Start time unavailable for this older run."}</p>
+      </div>}
+      {staleProgress && <Alert variant="destructive" className="my-3">
+        <AlertTitle>Sync progress is stale</AlertTitle>
+        <AlertDescription>Lost contact with the local server. Showing the last known status while reconnecting.
+          The sync may still be running.</AlertDescription>
+      </Alert>}
       <p role={showProgress ? "status" : undefined} aria-live="polite" aria-atomic="true"
         className={showProgress ? "my-3" : "sr-only"}>
         {showProgress && run && <>
@@ -289,7 +322,7 @@ export function BulkSync({ accounts, filteredAccountId, initial, visibleRetries,
           {running && run.cancelRequested && " Cancelling after the current item."}
         </>}
       </p>
-      {run && estimate.count > 0 && (running || run.status === "paused") &&
+      {!staleProgress && run && estimate.count > 0 && (running || run.status === "paused") &&
         <p>{estimate.count} remaining{estimate.seconds === null ? "" : `, about ${durationLabel(estimate.seconds)} left`}.</p>}
       {active && run && <div className="my-3 flex flex-col gap-2">
         {run.pauseReason && <p>{pauseMessages[run.pauseReason]}</p>}
@@ -306,22 +339,46 @@ export function BulkSync({ accounts, filteredAccountId, initial, visibleRetries,
         </div>
       </div>}
       {!visible && feedback}
-      {summary.length > 0 && <>
+      {(run || summary.length > 0) && <>
+        <nav className="inline-actions mt-4" aria-label="Bulk sync results">
+          {[false, true].map(showLatest => {
+            const current = report.latest === showLatest;
+            return !showLatest && !run ? null : <Link key={String(showLatest)} scroll={false}
+              className={buttonVariants({ variant: current ? "default" : "outline", size: "sm" })}
+              aria-current={current ? "page" : undefined} href={catalogueHref(query, cataloguePage, 1, showLatest)}>
+              {showLatest ? "Latest per repository" : "This run"}
+            </Link>;
+          })}
+        </nav>
+        <p className="my-2 text-sm text-muted-foreground">{report.latest
+          ? "Most recent bulk result for each repository across all accounts."
+          : "Only repositories processed in the latest run."}</p>
+        <dl aria-label="Result counts" className="flex flex-wrap gap-x-4 gap-y-1 rounded-lg bg-muted px-3 py-2 text-sm">
+          {Object.entries(report.counts).map(([label, count]) => <div key={label} className="flex gap-1">
+            <dt className="capitalize">{label}</dt><dd className="font-semibold tabular-nums">{count}</dd>
+          </div>)}
+        </dl>
+        {!summary.length && <p className="mt-3 text-sm">No repository results yet.</p>}
         <ul className="record-list">
           {summary.map(result => <li key={result.repositoryId}>
             <Link href={`/repositories/${encodeURIComponent(result.repositoryId)}`}>{result.fullName}</Link>
             <strong>{syncLabels[result.status]}</strong><span>{result.message}</span>
+            {report.latest && <span>Attempted <LocalTime value={result.attemptedAt} /></span>}
             {result.status !== "complete" && result.linked &&
               <SyncRecovery failure={result} repositoryId={result.repositoryId} />}
           </li>)}
         </ul>
-        <Pagination window={bulk.report} label="Bulk sync result pages" href={page => `${catalogueHref(query, cataloguePage, page)}#bulk-heading`} />
-        {bulk.hasIncomplete && <PostForm onSubmit={(event) => {
+        <Pagination window={report} label="Bulk sync result pages" href={page => `${catalogueHref(query, cataloguePage, page, latest)}#bulk-heading`} />
+        {bulk.retries.length > 0 && <PostForm onSubmit={(event) => {
           event.preventDefault();
           void submit("retry");
-        }}><Button type="submit" variant="outline" disabled={!canStart}>
-          Retry incomplete syncs{accountIds && " for selected accounts"}
-        </Button></PostForm>}
+        }}>
+          <p className="mb-2 text-sm">Retry the latest incomplete bulk results for the selected accounts across all pages.</p>
+          {retries.next && <p className="mb-2 text-sm">{retries.waiting} waiting · Next eligible retry <LocalTime value={retries.next} /></p>}
+          <Button type="submit" variant="outline" disabled={!canStart || staleProgress || !retries.ready.size}>
+            Retry eligible now ({retries.ready.size})
+          </Button>
+        </PostForm>}
       </>}
     </section>
   </>;

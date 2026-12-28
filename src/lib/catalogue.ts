@@ -113,10 +113,11 @@ export function catalogueQuery(filters: CatalogueFilters) {
   return params.toString();
 }
 
-export function catalogueHref(query: string, page = 1, report = 1) {
+export function catalogueHref(query: string, page = 1, report = 1, latest = false) {
   const params = new URLSearchParams(query);
   if (page > 1) params.set("page", String(page));
   if (report > 1) params.set("report", String(report));
+  if (latest) params.set("results", "latest");
   return params.size ? `/?${params}` : "/";
 }
 

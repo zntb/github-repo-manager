@@ -2,13 +2,14 @@ export class LocalApiError extends Error {
   constructor(readonly status: number, message: string, readonly code?: "stale") { super(message); }
 }
 
-export async function localApi<T>(path: string, value?: unknown): Promise<T> {
+export async function localApi<T>(path: string, value?: unknown, signal?: AbortSignal): Promise<T> {
   const origin = globalThis.location.origin;
   const url = new URL(path, origin);
   if (url.origin !== origin || !url.pathname.startsWith("/api/")) {
     throw new Error("The request must use the local API.");
   }
   const response = await fetch(url, {
+    signal,
     mode: "same-origin",
     credentials: "same-origin",
     redirect: "error",

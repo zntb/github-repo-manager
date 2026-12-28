@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { expect, test } from "vitest";
 import type { RemoteRepository } from "../src/lib/repository";
-import { syncFailureCause, type SyncFailureCode } from "../src/lib/sync";
+import { retrySelection, syncFailureCause, type SyncFailureCode } from "../src/lib/sync";
 import { syncSelection } from "../src/lib/sync-selection";
 import { openDatabase } from "../src/server/db";
 import { accounts, bulkResults, bulkRuns, credentials, repositories, repositoryCredentials, secrets, syncRecords, validators } from "../src/server/db/schema";
@@ -333,6 +333,82 @@ test("persists the earliest retry time and clears the failure after a successful
   } finally { client.close(); }
 });
 
+test("a retry starts with no results and reports only two of ten prior repositories", async () => {
+  const { orm, client, key } = seed();
+  const original = globalThis.fetch;
+  try {
+    for (let position = 0; position < 10; position++) {
+      const id = position === 0 ? "local" : `repo-${position}`;
+      if (position) {
+        orm.insert(repositories).values({ ...initial, id, nodeId: id, name: id, fullName: `alpha/${id}` }).run();
+        orm.insert(repositoryCredentials).values({ repositoryId: id, credentialId: "preferred",
+          access: "available", checkedAt: "2026-01-01" }).run();
+      }
+      orm.insert(bulkResults).values({ repositoryId: id, position, message: "Earlier result", attemptedAt: "2026-01-01",
+        status: position === 0 ? "partial" : position === 9 ? "failed" : "complete", unchanged: position === 1 }).run();
+    }
+    globalThis.fetch = async () => Response.json({}, { status: 401 });
+    const id = startBulk(orm, "selected", "incomplete", ["user"]);
+    const pending = bulkState(orm);
+    expect(pending.run).toMatchObject({ total: 2, logins: ["alpha"], startedAt: expect.any(String) });
+    expect(pending.summary).toEqual([]);
+    expect(bulkState(orm, 1, true).summary).toHaveLength(10);
+    await processBulk(orm, id, key);
+    orm.update(accounts).set({ login: "renamed" }).run();
+    const current = bulkState(orm);
+    expect(current.run).toMatchObject({ status: "completed", logins: ["alpha"], startedAt: pending.run!.startedAt });
+    expect(current.summary.map(row => row.repositoryId)).toEqual(["local", "repo-9"]);
+    expect(current.report.counts).toEqual({ refreshed: 0, unchanged: 0, failed: 2, deferred: 0, partial: 0 });
+    const latest = bulkState(orm, 1, true);
+    expect(latest.summary).toHaveLength(10);
+    expect(latest.report.counts).toEqual({ refreshed: 7, unchanged: 1, failed: 2, deferred: 0, partial: 0 });
+    orm.delete(repositoryCredentials).where(eq(repositoryCredentials.repositoryId, "repo-9")).run();
+    await processBulk(orm, startBulk(orm, "linked"), key);
+    expect(bulkState(orm).summary).toHaveLength(9);
+    const afterDisconnect = bulkState(orm, 1, true);
+    expect(afterDisconnect.summary).toContainEqual(expect.objectContaining({ repositoryId: "repo-9", linked: false }));
+    expect(retrySelection(afterDisconnect.retries).ready.has("repo-9")).toBe(false);
+  } finally {
+    globalThis.fetch = original;
+    client.close();
+  }
+});
+
+test("rechecks cooldowns before retry and skips deferred credentials even during discovery", async () => {
+  const { orm, client, key } = seed();
+  const original = globalThis.fetch;
+  try {
+    const requests: string[] = [];
+    globalThis.fetch = async (input, init) => {
+      requests.push(new Request(input, init).headers.get("authorization")!);
+      return Response.json({}, { status: 401 });
+    };
+    const until = Date.now() + 120_000;
+    orm.update(credentials).set({ rateLimitedUntil: until }).run();
+    const id = startBulk(orm, "connections");
+    await processBulk(orm, id, key);
+    const deferred = bulkState(orm);
+    expect(deferred.report.counts.deferred).toBe(1);
+    expect(deferred.run?.discovery.errors).toHaveLength(2);
+    expect(retrySelection(deferred.retries)).toEqual({ ready: new Set(), waiting: 1, next: until });
+    expect(() => startBulk(orm, "selected", "incomplete")).toThrow(/eligible/);
+    expect(bulkState(orm).run?.id).toBe(id);
+    expect(requests).toEqual([]);
+    orm.update(credentials).set({ rateLimitedUntil: until - 180_000 }).where(eq(credentials.id, "alternate")).run();
+    expect(retrySelection(bulkState(orm).retries).ready.size).toBe(1);
+    orm.insert(accounts).values({ id: "other", nodeId: "other", login: "beta" }).run();
+    orm.update(credentials).set({ accountId: "other" }).where(eq(credentials.id, "alternate")).run();
+    expect(retrySelection(bulkState(orm).retries, ["user"]).ready.size).toBe(0);
+    expect(() => startBulk(orm, "selected", "incomplete", ["user"])).toThrow(/eligible/);
+    const retry = startBulk(orm, "selected", "incomplete");
+    await processBulk(orm, retry, key);
+    expect(requests).toEqual(["Bearer alternate"]);
+  } finally {
+    globalThis.fetch = original;
+    client.close();
+  }
+});
+
 test("the sync preview counts each account, credential and shared repository once and detects changed links", async () => {
   const { orm, client, key } = seed();
   try {
@@ -432,6 +508,7 @@ test("skips unchanged bulk repositories with no repository requests after one li
     expect(lists).toBe(1);
     expect(repositoryRequests).toBe(0);
     expect(orm.select().from(bulkResults).all()).toHaveLength(5);
+    expect(bulkState(orm).report.counts).toMatchObject({ unchanged: 5, refreshed: 0 });
     expect(orm.select().from(bulkResults).all()).toSatisfy((rows: Array<{ status: string; message: string }>) =>
       rows.every(row => row.status === "complete" && row.message === "No changes since the last sync."));
   } finally {

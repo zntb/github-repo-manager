@@ -189,6 +189,7 @@ export const syncRecords = sqliteTable("repository_sync", {
 
 export const bulkResults = sqliteTable("bulk_sync_result", {
   repositoryId: text("repository_id").primaryKey().notNull().references(() => repositories.id, { onDelete: "cascade" }),
+  unchanged: integer({ mode: "boolean" }).notNull().default(false),
   position: integer().notNull(),
   status: text().$type<SyncStatus>().notNull(),
   message: text().notNull(),
@@ -199,6 +200,8 @@ export const bulkResults = sqliteTable("bulk_sync_result", {
 
 export const bulkRuns = sqliteTable("bulk_sync_run", {
   id: text().primaryKey().notNull(),
+  startedAt: text("started_at"),
+  logins: text({ mode: "json" }).$type<string[]>(),
   accountIds: text("account_ids", { mode: "json" }).$type<string[]>(),
   mode: text().$type<BulkMode>().notNull(),
   status: text().$type<BulkStatus>().notNull(),

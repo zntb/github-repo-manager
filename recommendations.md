@@ -1,14 +1,14 @@
 # GitHub Repository Manager improvements
 
-The initial review covered commit `eae1bdf`. Items 1–4 are complete. Items 5–10 are proposals with acceptance checks.
+The initial review covered commit `eae1bdf`. Items 1–5 are complete. Items 6–10 are proposals with acceptance checks.
 
-**Next priority — separate the latest run from previous results.** After a retry, make it clear which repositories the latest run processed and which results came from earlier runs.
+**Next priority — explain credential health and the impact of disconnecting.** Show when access was last checked and which repositories would lose their last linked credential.
 
 | Suggested order | Improvements | User benefit |
 | --- | --- | --- |
-| Complete | 1–4 | Protect local work, rehearse recovery, and preview sync selections |
-| First | 5 | Distinguish the latest sync run from earlier results |
-| Next | 6–7 | Make connection changes and vault expiry predictable |
+| Complete | 1–5 | Protect local work, rehearse recovery, preview sync selections and distinguish bulk results |
+| First | 6 | Check access and preview the impact of disconnecting |
+| Next | 7 | Warn before the vault locks |
 | Then | 8–10 | Reduce repeat work and make failures easier to investigate |
 
 ## Protect local work
@@ -47,13 +47,13 @@ The [bulk sync preview](README.md#preview-the-sync-selection) lists selected log
 
 **Verified** — [Browser tests](e2e/bulk-sync.spec.ts) cover the filter shortcut, a shared repository, fallback credentials, retries, and a disconnected account. [Unit tests](tests/sync.test.ts) cover stale selections and resuming with the original login IDs.
 
-### 5. Separate the latest run from previous results
+### 5. Separate the latest run from previous results ✅
 
-The [bulk report](src/server/github/bulk.ts) stores results by repository. A retry can leave earlier results beside the current run’s totals. Offer **This run** and **Latest per repository** views. Show the accounts, start time, and counts of refreshed, unchanged, partial, failed, and deferred repositories. Mark progress as stale when status polling repeatedly fails.
+The [bulk report](README.md#read-bulk-results-and-retry) separates **This run** from **Latest per repository**. It shows the requested accounts, local start time and counts of refreshed, unchanged, partial, failed and deferred repositories for the selected view.
 
-Offer **Retry eligible now** with a count. Show waiting times in the user’s time zone and honor [GitHub’s retry guidance](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#handle-rate-limit-errors-appropriately).
+**Retry eligible now** counts incomplete repositories with an available credential among the selected accounts. The [server](src/server/github/bulk.ts) rechecks eligibility when queuing work and honors [GitHub’s retry guidance](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#handle-rate-limit-errors-appropriately). The panel shows retry times in the browser’s time zone and flags stale progress after three failed status checks.
 
-**Acceptance check** — Retry two of ten repositories. The run lists two results and the broader view retains all ten. A deferred credential receives no early request. A lost status connection is distinguishable from a stalled sync.
+**Verified** — [Unit tests](tests/sync.test.ts) retried two of ten repositories, kept all ten in the broader view and confirmed that deferred credentials received no early requests. [Browser tests](e2e/bulk-sync.spec.ts) covered switching views, local retry times, restart, and reconnecting without resubmitting. [Pagination tests](e2e/catalogue-organization.spec.ts) checked totals across 120 results.
 
 ### 6. Explain credential health and the impact of disconnecting
 

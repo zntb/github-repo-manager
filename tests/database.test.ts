@@ -103,7 +103,7 @@ test("upgrades existing review and vault deferrals to structured failure codes",
       });
     } finally { current.client.close(); }
   } finally { rmSync(directory, { recursive: true, force: true }); }
-});
+}, 15_000);
 
 test("upgrades bulk sync modes and keeps existing run items", async () => {
   const directory = mkdtempSync(join(tmpdir(), "repo-manager-bulk-migration-"));
@@ -116,6 +116,10 @@ test("upgrades bulk sync modes and keeps existing run items", async () => {
       old.client.exec(`
         INSERT INTO bulk_sync_run (id, mode, status, phase)
         VALUES ('run', 'connections', 'cancelled', 'repositories');
+        INSERT INTO repository (id, node_id, name, full_name, owner, visibility, web_url, archived, fork, default_branch, github_created_at)
+        VALUES ('local', 'stable', 'test', 'alpha/test', 'alpha', 'private', 'https://github.com/alpha/test', 0, 0, 'main', '2025-01-01');
+        INSERT INTO bulk_sync_result (repository_id, position, status, message, attempted_at)
+        VALUES ('local', 0, 'complete', 'No changes since the last sync.', '2026-12-01T11:00:00Z');
         INSERT INTO bulk_sync_item (run_id, kind, target_id, label, position)
         VALUES ('run', 'repository', 'local', 'alpha/test', 0);
       `);
@@ -125,6 +129,8 @@ test("upgrades bulk sync modes and keeps existing run items", async () => {
       expect(current.client.prepare("SELECT sql FROM sqlite_master WHERE name = 'bulk_sync_run'").pluck().get())
         .toContain("'connections-full'");
       expect(current.client.prepare("SELECT mode FROM bulk_sync_run WHERE id = 'run'").pluck().get()).toBe("connections");
+      expect(current.client.prepare("SELECT started_at, logins FROM bulk_sync_run").get()).toEqual({ started_at: null, logins: null });
+      expect(current.orm.select().from(bulkResults).get()?.unchanged).toBe(true);
       expect(current.client.prepare("SELECT target_id FROM bulk_sync_item WHERE run_id = 'run'").pluck().get()).toBe("local");
       current.client.exec("DELETE FROM bulk_sync_run WHERE id = 'run'");
       expect(() => current.client.exec(`

@@ -1,9 +1,6 @@
 import Link from "next/link";
 import { isAmbiguousAccess, type SyncFailure } from "@/lib/sync";
-
-const retryDate = new Intl.DateTimeFormat("en", {
-  dateStyle: "medium", timeStyle: "medium", timeZone: "UTC",
-});
+import { LocalTime } from "./local-time";
 
 export function SyncRecovery({ failure, repositoryId, overview = false }: {
   failure: SyncFailure;
@@ -29,9 +26,8 @@ export function SyncRecovery({ failure, repositoryId, overview = false }: {
       if (repositoryHref) return <Link href={`${repositoryHref}?section=stack`}>Review stack scan</Link>;
       break;
     case "rate-limit": {
-      const date = failure.retryAt == null ? null : new Date(failure.retryAt);
-      if (date && Number.isFinite(date.getTime())) {
-        return <span>Next eligible retry <time dateTime={date.toISOString()}>{retryDate.format(date)} UTC</time></span>;
+      if (failure.retryAt != null) {
+        return <span>Next eligible retry <LocalTime value={failure.retryAt} /></span>;
       }
       break;
     }
