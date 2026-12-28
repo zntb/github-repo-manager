@@ -128,7 +128,16 @@ The vault protects stored values. Clipboard contents, and values on a machine th
 
 ## Backup and restore
 
-Open **Recovery** in the app to see the active database path and the last verified backup made there. **Create backup** saves a checked SQLite snapshot in a sibling folder named after the active database file plus `.backups`. The app keeps the five most recent copies and deletes older ones. Use **Verify backup** to recheck the latest copy before restoring.
+Open **Recovery** to see the active database path and managed backups, newest first. **Create backup** saves a checked SQLite snapshot in a sibling folder named after the active database file plus `.backups`. Creating a backup keeps the five most recent managed copies and deletes older ones. Each entry shows its path, creation time, last verification, size, and availability. Times are in UTC.
+
+### Try restoring an older backup
+
+1. If the newest file is missing, inaccessible, or damaged, choose an older available copy. **Available** means the file is readable. Select **Verify backup** on that entry to recheck its integrity, foreign keys, and migration history. A failed verification clears only that entry’s verification time.
+2. Select **Try restore**. The app copies the chosen backup to a private temporary directory, applies pending migrations there, and checks SQLite integrity and foreign keys. A failed step stops the rehearsal. Open **Record counts** to compare the backup with the migrated copy. Newer edits in your active catalogue are outside this comparison.
+3. If the backup contains a vault, optionally enter the passphrase in use when you made that backup and select **Check backup vault**. This repeats the rehearsal on a fresh copy and checks whether the passphrase unlocks its vault key. It opens no session, leaves the current vault alone, and does not decrypt individual secrets.
+4. Choose **Return to catalogue** to continue working. The app removes the temporary copy after each check. For a permanent restore, use the [command-line instructions](#command-line-backup-and-restore) with the verified file’s full path and a new destination.
+
+Recovery uses the active catalogue’s backup list. If the catalogue cannot open, use the command line with a known backup file. Copies made on the command line or in an alternate upgrade folder stay outside automatic cleanup.
 
 ### Before a catalogue update
 

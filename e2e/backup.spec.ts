@@ -82,12 +82,13 @@ test("opens a restored catalogue and reveals a saved value with its original pas
   await expect(backups).toContainText(app.path);
   await backups.getByRole("button", { name: "Create backup" }).click();
   await expect(backups.getByRole("status")).toHaveText("Verified backup created.");
-  const verifiedAt = await backups.locator("time").getAttribute("datetime");
+  const lastVerification = backups.locator("dt:has-text('Last verified backup') + dd time");
+  const verifiedAt = await lastVerification.getAttribute("datetime");
   if (!verifiedAt) throw new Error("Missing backup verification time");
   const latestFile = backups.locator("dt:has-text('Latest backup file') + dd code");
   const backup = await latestFile.innerText();
   await page.reload();
-  await expect(backups.locator("time")).toHaveAttribute("datetime", verifiedAt);
+  await expect(lastVerification).toHaveAttribute("datetime", verifiedAt);
   await run(process.execPath, ["scripts/database.ts", "restore", backup, target], { env });
   expect((await run(process.execPath, ["scripts/database.ts", "verify", target], { env })).stdout)
     .toContain("SQLite integrity, foreign keys");
@@ -96,12 +97,25 @@ test("opens a restored catalogue and reveals a saved value with its original pas
   await expect(latestFile).not.toHaveText(backup);
   const damagedBackup = await latestFile.innerText();
   await writeFile(damagedBackup, "Damaged backup fixture");
-  await backups.getByRole("button", { name: "Verify backup" }).click();
+  await backups.getByRole("article", { name: /Latest backup/ }).getByRole("button", { name: "Verify backup" }).click();
   await expect(backups.getByRole("alert")).toContainText("Create a new backup or use another verified copy");
-  await expect(backups.locator("time")).toHaveAttribute("datetime", verifiedAt);
+  await expect(lastVerification).toHaveAttribute("datetime", verifiedAt);
   await expect(backups.locator("dt:has-text('Last verified backup') + dd code")).toHaveText(backup);
   await page.reload();
   await expect(backups.getByRole("alert")).toContainText("This backup could not be verified.");
+  const latest = backups.getByRole("article", { name: /Latest backup/ });
+  await latest.getByRole("button", { name: "Try restore" }).click();
+  await expect(latest.getByText("Failed", { exact: true })).toHaveCount(1);
+  await expect(latest.getByText("Not run", { exact: true })).toHaveCount(4);
+  await expect(latest.getByLabel("Backup passphrase")).toHaveCount(0);
+  const older = backups.getByRole("article").filter({ hasText: backup });
+  await older.getByRole("button", { name: "Verify backup" }).click();
+  await expect(backups.getByRole("status")).toHaveText("Backup verified.");
+  await older.getByRole("button", { name: "Try restore" }).click();
+  await expect(older.getByText(/Restore checks passed/)).toBeVisible();
+  await expect(older.getByText("Passed", { exact: true })).toHaveCount(5);
+  await older.getByText("Record counts", { exact: true }).click();
+  await expect(older.getByRole("row", { name: "Notes 1 1" })).toBeVisible();
   const damagedTarget = join(dirname(target), "damaged.sqlite3");
   await expect(run(process.execPath, ["scripts/database.ts", "restore", damagedBackup, damagedTarget], { env }))
     .rejects.toMatchObject({ stderr: expect.stringContaining("Select a verified backup and a new database path") });
@@ -122,4 +136,54 @@ test("opens a restored catalogue and reveals a saved value with its original pas
     await page.getByRole("button", { name: "Reveal actual value" }).click();
     await expect(page.getByText("restored synthetic value", { exact: true })).toBeVisible();
   } finally { await restored.stop(); }
+});
+
+test("rehearses an older backup after the latest disappears and checks its original passphrase without a session", async ({ app, page }) => {
+  const post = (path: string, fields: Record<string, unknown>) => fixturePost(page.request, app.origin, path, fields);
+  await post("/api/vault", { action: "create", passphrase: fixturePassphrase });
+  seedRepository(app.path);
+  await post("/api/backup", { action: "create" });
+  const current = "rotated fixture passphrase";
+  await post("/api/vault", { action: "change", passphrase: fixturePassphrase, nextPassphrase: current });
+  await post("/api/vault", { action: "lock" });
+  await post("/api/repositories", { action: "saveNote", repositoryId: "fixture", title: "Active note", body: "Newer" });
+  await post("/api/backup", { action: "create" });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`${app.origin}/recovery`);
+  const latest = page.getByRole("article", { name: /Latest backup/ });
+  const older = page.getByRole("article", { name: /^Backup/ });
+  const file = await latest.locator("code").innerText();
+  for (const action of ["verify", "tryRestore", "checkVault"]) {
+    const invalid = await page.request.post(`${app.origin}/api/backup`, {
+      headers: { origin: app.origin }, data: { action, backupId: file, passphrase: "fixture" },
+    });
+    expect(invalid.status()).toBe(400);
+    expect(await invalid.json()).toEqual({ error: "Select a managed backup." });
+  }
+  await rm(file);
+  await page.reload();
+  await expect(latest.getByText("Missing", { exact: true })).toBeVisible();
+  await expect(latest.getByRole("button", { name: "Try restore" })).toBeDisabled();
+  await expect(older).toContainText("bytes");
+  await older.getByRole("button", { name: "Try restore" }).press("Enter");
+  const input = older.getByLabel("Backup passphrase");
+  await expect(input).toHaveAttribute("type", "password");
+  await input.fill(current);
+  await older.getByRole("button", { name: "Check backup vault" }).click();
+  await expect(older.getByRole("alert")).toContainText("Could not unlock this backup");
+  await expect(input).toHaveValue("");
+  await input.fill(fixturePassphrase);
+  const checked = page.waitForResponse(response => response.url().endsWith("/api/backup"));
+  await older.getByRole("button", { name: "Check backup vault" }).click();
+  const response = await checked;
+  expect(response.headers()["cache-control"]).toContain("no-store");
+  expect(response.headers()["set-cookie"]).toBeUndefined();
+  expect(await response.text()).not.toContain(fixturePassphrase);
+  await expect(older.getByText(/Backup vault check passed/)).toBeVisible();
+  expect(await (await page.request.get(`${app.origin}/api/vault`)).json()).toMatchObject({ unlocked: false });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await older.getByRole("link", { name: "Return to catalogue" }).click();
+  await page.getByRole("link", { name: "alpha/fixture" }).click();
+  await page.getByRole("link", { name: "Notes", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Active note" })).toBeVisible();
 });

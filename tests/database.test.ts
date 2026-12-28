@@ -155,7 +155,7 @@ test("rolls back a failed migration and retains the existing catalogue", async (
       expect(repaired.client.prepare("SELECT name FROM sqlite_master WHERE name = 'partial_migration'").get()).toBeUndefined();
     } finally { repaired.client.close(); }
   } finally { rmSync(directory, { recursive: true, force: true }); }
-});
+}, 15_000);
 
 test("reports a wrapped SQLite lock as an actionable startup issue", () => {
   const cause = Object.assign(new Error("Internal lock detail"), { code: "SQLITE_BUSY" });

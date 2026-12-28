@@ -1,11 +1,12 @@
 import { randomBytes } from "node:crypto";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { backupDatabase, restoreDatabase, verifyBackup, verifyDatabase } from "../scripts/sqlite-tools";
 import { openDatabase } from "../src/server/db";
-import { createCatalogueBackup } from "../src/server/db/backup";
+import { backupStatus, createCatalogueBackup, verifyCatalogueBackup } from "../src/server/db/backup";
+import { tryRestore } from "../src/server/db/try-restore";
 import { managedBackups, repositories, secrets, vault } from "../src/server/db/schema";
 import { repositoryLocalAction, repositoryNotes } from "../src/server/repository-local";
 import { encryptedSecret, readSecret, vaultEnvelope } from "../src/server/vault";
@@ -54,11 +55,75 @@ test("keeps five catalog backup files and removes the older copies", async () =>
   const { client, orm } = openDatabase(source);
   try {
     orm.insert(repositories).values(row).run();
-    for (let index = 0; index < 7; index++) await createCatalogueBackup(orm, source);
+    const [oldest] = (await createCatalogueBackup(orm, source)).backups;
+    for (let index = 1; index < 7; index++) await createCatalogueBackup(orm, source);
+    expect(() => verifyCatalogueBackup(orm, source, oldest.id)).toThrow(/no longer listed/);
+    await expect(tryRestore(orm, source, oldest.id)).rejects.toThrow(/no longer listed/);
     const records = orm.select().from(managedBackups).all();
     expect(records).toHaveLength(5);
     expect((await readdir(`${source}.backups`)).sort()).toEqual(records.map(record => record.path.split(/[\\/]/).at(-1)).sort());
   } finally { client.close(); await rm(dir, { recursive: true, force: true, maxRetries: 3 }); }
+}, 15_000);
+
+test("selects only managed copies, isolates failed verification and rehearses without writing to the catalogue", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "repo-manager-rehearsal-"));
+  const source = join(dir, "catalogue.sqlite3");
+  const { client, orm } = openDatabase(source);
+  try {
+    orm.insert(repositories).values(row).run();
+    const [older] = (await createCatalogueBackup(orm, source)).backups;
+    const saved = await readFile(older.path);
+    repositoryLocalAction(orm, { action: "saveNote", repositoryId: row.id, title: "Active note", body: "Newer" });
+    const [latest] = (await createCatalogueBackup(orm, source)).backups;
+    orm.insert(managedBackups).values({ path: source, createdAt: new Date().toISOString() }).run();
+    expect(backupStatus(orm, source).backups).toEqual([latest, older]);
+    expect(older).toMatchObject({ availability: "available", size: saved.length, createdAt: expect.any(String) });
+    for (const id of [undefined, source, latest.path, "../other", "0".repeat(64)]) {
+      expect(() => verifyCatalogueBackup(orm, source, id)).toThrow();
+      await expect(tryRestore(orm, source, id)).rejects.toThrow();
+    }
+    await writeFile(latest.path, "corrupt");
+    const failed = verifyCatalogueBackup(orm, source, latest.id);
+    expect(failed.backups[0].verifiedAt).toBeNull();
+    expect(failed.backups[1]).toEqual(older);
+    const verified = verifyCatalogueBackup(orm, source, older.id);
+    expect(verified.backups[1].verifiedAt).not.toBe(older.verifiedAt);
+    expect(verified.backups[0].verifiedAt).toBeNull();
+    const changes = () => client.prepare("SELECT total_changes()").pluck().get();
+    const previous = changes();
+    expect(await tryRestore(orm, source, latest.id)).toEqual({ failed: "copy", counts: [] });
+    const report = await tryRestore(orm, source, older.id);
+    expect(report.failed).toBeUndefined();
+    expect(report.vault).toBe("absent");
+    expect(report.counts).toContainEqual({ label: "Notes", before: 0, after: 0 });
+    expect(repositoryNotes(row.id, orm)[0].title).toBe("Active note");
+    expect(changes()).toBe(previous);
+    expect((await readFile(older.path)).equals(saved)).toBe(true);
+    await rm(latest.path);
+    expect(backupStatus(orm, source).backups[0]).toMatchObject({ availability: "missing", size: null });
+    await expect(tryRestore(orm, source, latest.id)).rejects.toThrow(/unavailable/);
+  } finally { client.close(); await rm(dir, { recursive: true, force: true, maxRetries: 3 }); }
+}, 15_000);
+
+test("rehearses an upgrade snapshot from before notes existed without upgrading the original file", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "repo-manager-old-backup-"));
+  const source = join(dir, "catalogue.sqlite3");
+  try {
+    const legacy = join(dir, "migrations");
+    await makeHistoricalMigrations(legacy, 1);
+    const old = openDatabase(source, legacy);
+    try { old.client.exec("INSERT INTO github_account (id, node_id, login) VALUES ('fixture', 'node', 'alpha')"); }
+    finally { old.client.close(); }
+    const { client, orm } = openDatabase(source);
+    try {
+      const [copy] = backupStatus(orm, source).backups;
+      const report = await tryRestore(orm, source, copy.id);
+      expect(report.failed).toBeUndefined();
+      expect(report.counts).toContainEqual({ label: "Accounts", before: 1, after: 1 });
+      expect(report.counts).toContainEqual({ label: "Notes", before: 0, after: 0 });
+      expect(verifyBackup(copy.path)).toBe(1);
+    } finally { client.close(); }
+  } finally { await rm(dir, { recursive: true, force: true, maxRetries: 3 }); }
 }, 15_000);
 
 test("restores and upgrades a backup created with an earlier migration set", async () => {

@@ -1,14 +1,14 @@
 # GitHub Repository Manager improvements
 
-The initial review covered commit `eae1bdf`. Items 1 and 2 are complete. Items 3–10 are proposals with acceptance checks.
+The initial review covered commit `eae1bdf`. Items 1–3 are complete. Items 4–10 are proposals with acceptance checks.
 
-**Next priority — make older backups easy to verify and restore.** If the newest copy is missing or damaged, users need a way to check an older copy without touching the active catalogue.
+**Next priority — preview the exact sync selection.** Show which accounts, credentials, and repositories a sync will use before the user starts it.
 
 | Suggested order | Improvements | User benefit |
 | --- | --- | --- |
-| Complete | 1–2 | Verify snapshots before upgrades and protect edits across tabs |
-| First | 3 | Make recovery dependable when the latest backup fails |
-| Next | 4–7 | Make sync, connection changes, and vault expiry predictable |
+| Complete | 1–3 | Protect upgrades and edits, and rehearse recovery from older copies |
+| First | 4 | Make sync selection clear before starting |
+| Next | 5–7 | Make sync results, connection changes, and vault expiry predictable |
 | Then | 8–10 | Reduce repeat work and make failures easier to investigate |
 
 ## Protect local work
@@ -29,13 +29,13 @@ The [editor](README.md#editing-in-two-tabs) keeps ordinary drafts open and offer
 
 **Verified** — [Two-tab browser tests](e2e/edit-conflicts.spec.ts) cover draft recovery, review before deletion, and fresh entry of actual values. [Note tests](tests/notes.test.ts) cover identical timestamps and invalid revisions. [Setup tests](tests/setup.test.ts) check that stale changes leave encrypted values intact.
 
-### 3. Make recovery possible when the newest backup is unusable
+### 3. Make recovery possible when the newest backup is unusable ✅
 
-[Recovery](src/app/recovery/backup-panel.tsx) shows the latest copy and last verification. [Backup management](src/server/db/backup.ts) retains five copies and verifies the latest one.
+[Recovery](README.md#try-restoring-an-older-backup) lists managed copies with creation and verification times, size, path, and availability. [Verify backup](src/server/db/backup.ts) checks the selected copy by its managed ID.
 
-List all retained copies with creation time, verification time, size, and availability. Allow verification of a chosen copy by its managed ID. Add **Try restore** to migrate a copy into an isolated location, run integrity and foreign-key checks, and compare record counts. Show a separate, optional vault unlock check using the passphrase from the backup date. Keep the active database untouched.
+[Try restore](src/server/db/try-restore.ts) migrates a temporary copy, checks integrity and foreign keys, and compares record counts before and after migration. An optional **Check backup vault** action tests the passphrase from the backup date without opening a session.
 
-**Acceptance check** — Remove or damage the newest test copy. The user can verify and rehearse restoring an older copy, identify which checks passed, and return to the original catalogue.
+**Verified** — [Browser tests](e2e/backup.spec.ts) recovered an older copy with the newest file missing or damaged, checked an earlier passphrase, and returned to the original catalogue. [Unit tests](tests/backup.test.ts) covered stale IDs, historical migrations, and preservation of the active database and backup.
 
 ## Make everyday actions predictable
 

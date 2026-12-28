@@ -190,3 +190,11 @@ On 2026-12-28, [recommendation 2](recommendations.md) added revision checks to n
 The [two-tab tests](e2e/edit-conflicts.spec.ts) confirmed that a second save preserves both the first save and the open draft. They covered comparison, loading the latest version, separate note copies, stale deletes, profile renames, and fresh entry after an actual value changed. At a 375-pixel viewport, pressing Enter on **Save as new note** recovered a draft after another tab deleted the original.
 
 Windows checks passed for TypeScript, ESLint, 91 Vitest tests, the production build, startup smoke, and 45 Playwright tests (43 Chromium, one Firefox smoke, one WebKit smoke). The dependency audit reported zero vulnerabilities. The release upgrade test now uses the same 15-second timeout as the backup tests after exceeding five seconds during parallel checks. Linux was not run locally. GitHub tests used fixtures because live credentials and a test repository were unavailable.
+
+## Recovery from an older backup
+
+On 2026-12-28, [recommendation 3](recommendations.md) added per-copy verification and temporary restore rehearsals to [Recovery](README.md#try-restoring-an-older-backup). The optional vault check tests the passphrase from the backup date without changing the active vault session.
+
+The [backup tests](tests/backup.test.ts) verified that rehearsal preserves the backup bytes and leaves the active catalogue unchanged, including when a backup predates the notes table. The [browser tests](e2e/backup.spec.ts) covered a damaged or missing newest file, a rejected path in place of a managed ID, record counts, and returning to newer notes in the original catalogue. A keyboard check at a 375-pixel viewport used the older copy after passphrase rotation and confirmed the active vault remained locked.
+
+Windows checks passed for TypeScript, ESLint, 93 Vitest tests, the production build, startup smoke, and 46 Playwright tests (44 Chromium, one Firefox smoke, one WebKit smoke). The four backup scenarios also passed with additional failure assertions. The dependency audit found zero vulnerabilities. The rollback test now allows 15 seconds for its two upgrade attempts after exceeding five seconds during parallel checks. Linux was not run locally. GitHub tests used fixtures because live credentials and a test repository were unavailable.

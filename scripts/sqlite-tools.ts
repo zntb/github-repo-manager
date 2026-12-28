@@ -18,10 +18,14 @@ function migrationCount(database: Database.Database, folder: string, current: bo
   return applied.length;
 }
 
-function integrity(database: Database.Database) {
+type RestoreStep = "migrations" | "integrity" | "foreignKeys";
+
+function integrity(database: Database.Database, start?: (step: RestoreStep) => void) {
+  start?.("integrity");
   if (database.pragma("integrity_check", { simple: true }) !== "ok") {
     throw new Error("SQLite integrity check failed.");
   }
+  start?.("foreignKeys");
   const errors = database.pragma("foreign_key_check");
   if (!Array.isArray(errors) || errors.length) throw new Error("SQLite foreign key check failed.");
 }
@@ -72,6 +76,16 @@ export async function backupDatabase(source: string, target: string, folder = re
   return destination;
 }
 
+// Both the CLI and Recovery run this only on a private, staged copy.
+export function migrateRestoredCopy(database: Database.Database, folder = resolve("drizzle"),
+  start?: (step: RestoreStep) => void) {
+  start?.("migrations");
+  database.pragma("foreign_keys = ON");
+  migrate(drizzle(database), { migrationsFolder: folder });
+  migrationCount(database, folder, true);
+  integrity(database, start);
+}
+
 export async function restoreDatabase(source: string, target: string, folder = resolve("drizzle")) {
   const destination = resolve(target);
   await mkdir(dirname(destination), { recursive: true, mode: 0o700 });
@@ -80,12 +94,8 @@ export async function restoreDatabase(source: string, target: string, folder = r
   try {
     const staged = await backupDatabase(source, join(temporary, "catalogue.sqlite3"), folder);
     const database = new Database(staged, { fileMustExist: true });
-    try {
-      database.pragma("foreign_keys = ON");
-      migrate(drizzle(database), { migrationsFolder: folder });
-      integrity(database);
-      migrationCount(database, folder, true);
-    } finally { database.close(); }
+    try { migrateRestoredCopy(database, folder); }
+    finally { database.close(); }
     assertUnused(destination);
     await copyFile(staged, destination, constants.COPYFILE_EXCL);
   } finally { await rm(temporary, { recursive: true, force: true, maxRetries: 3 }); }

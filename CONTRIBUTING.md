@@ -20,6 +20,12 @@ Keep [the upgrade snapshot helper](scripts/update-snapshot.mjs), [SQLite tools](
 
 Use [the upgrade tests](tests/update-backup.test.ts) to check vault recovery, committed data in the write-ahead log, and preservation of the old schema when a backup fails. The [browser tests](e2e/backup.spec.ts) exercise both retry destinations and check that visiting Recovery or querying health cannot resume a paused upgrade.
 
+### Changes to backup recovery
+
+Resolve each selected backup by its managed ID in [backup management](src/server/db/backup.ts). Keep the restore destination under server control. The CLI and [Try restore](src/server/db/try-restore.ts) share the staged copy and migration checks in [SQLite tools](scripts/sqlite-tools.ts). Keep the record count list in sync with catalogue tables and account for tables introduced by later migrations.
+
+Use the [backup tests](tests/backup.test.ts) and [Recovery browser tests](e2e/backup.spec.ts) to check missing and corrupt files, expired selections, earlier schemas, and passphrase changes. A rehearsal must leave the active catalogue, backup file, and vault sessions unchanged.
+
 ### Changes to notes and setup
 
 Send the revision that the editor opened with each update or delete. In the same immediate SQLite transaction, check it with [`checkRevision`](src/server/repository-local.ts), apply the write, and advance the affected revisions. A change to a variable’s actual value advances the variable revision. Changes to child records also advance the parent revision so that an earlier deletion request cannot remove new work.
