@@ -5,10 +5,11 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { syncLabels, type BulkState, type BulkRun } from "@/lib/sync";
+import { syncLabels, type BulkState, type BulkRun, type UnavailableRepository } from "@/lib/sync";
 import { durationLabel } from "@/lib/relative-time";
 import { LocalApiError, localApi } from "./client-http";
 import { PostForm } from "./post-form";
+import { ConfirmDialog } from "./confirm-dialog";
 import { SyncRecovery } from "./sync-recovery";
 import { SyncAccounts, type SyncAccount } from "./sync-accounts";
 import { Pagination } from "./pagination";
@@ -39,13 +40,15 @@ export function BulkSync({ accounts, linkedAccountIds, initial, visibleRetries, 
   const router = useRouter();
   const [bulk, setBulk] = useState(initial);
   const [pending, setPending] = useState(false);
+  const [removing, setRemoving] = useState<UnavailableRepository>();
+  const [removed, setRemoved] = useState("");
   const [selected, setSelected] = useState<string[] | undefined>(() => {
     const saved = initial.run?.accountIds;
     if (!saved || (!initial.hasIncomplete && initial.run?.status === "completed")) return;
     const available = accounts.filter(account => saved.includes(account.id));
     if (available.length && available.length < accounts.length) return available.map(account => account.id);
   });
-  const [error, setError] = useState<{ message: string; locked: boolean; visible: boolean }>();
+  const [error, setError] = useState<{ message: string; locked: boolean; visible: boolean; removal?: boolean }>();
   const { run, summary } = bulk;
   const running = run?.status === "running";
   const active = running || run?.status === "paused";
@@ -116,6 +119,7 @@ export function BulkSync({ accounts, linkedAccountIds, initial, visibleRetries, 
     (scoped ? visibleFeedback : panel).current?.focus();
     setPending(true);
     setError(undefined);
+    setRemoved("");
     try {
       const updated = await localApi<BulkState>(endpoint, {
         accountIds: action === "cancel" || action === "resume" ? undefined : accountIds,
@@ -129,18 +133,51 @@ export function BulkSync({ accounts, linkedAccountIds, initial, visibleRetries, 
     } finally { setPending(false); }
   }
 
+  async function removeUnavailable(repo: UnavailableRepository) {
+    setPending(true);
+    setError(undefined);
+    setRemoved("");
+    try {
+      await localApi("/api/repositories", {
+        action: "removeUnavailable", repositoryId: repo.repositoryId, confirm: repo.fullName,
+        revision: repo.revision, attemptedAt: repo.attemptedAt,
+      });
+      setRemoved(`Removed ${repo.fullName} from the local catalogue.`);
+    } catch (error) {
+      setError({ message: error instanceof Error ? error.message : "The repository could not be removed.",
+        locked: false, visible: Boolean(visible), removal: true });
+    } finally {
+      try { setBulk(await localApi<BulkState>(endpoint)); }
+      catch { /* The regular poll will refresh the report. */ }
+      router.refresh();
+      setPending(false);
+    }
+  }
+
   const succeeded = run?.status === "completed" && run.completed === run.total && !run.discovery.errors.length;
+  const reviewOnly = run && run.unavailable.length > 0 && run.completed + run.unavailable.length === run.total && !run.discovery.errors.length;
   const feedback = <>
     {run?.status === "completed" && <Alert role={succeeded ? "status" : "alert"} variant={succeeded ? "default" : "destructive"}>
-      <AlertTitle>{succeeded ? "Bulk sync completed successfully" : "Bulk sync incomplete"}</AlertTitle>
+      <AlertTitle>{succeeded ? "Bulk sync completed successfully" : reviewOnly ? "Bulk sync needs review" : "Bulk sync incomplete"}</AlertTitle>
       <AlertDescription>
         {run.accountIds && <p>Sync requested for {run.accountIds.map(id => {
           const account = accounts.find(item => item.id === id);
           return account ? `@${account.login}` : "a disconnected account";
         }).join(", ")}.</p>}
+        {removed && <p>{removed}</p>}
         <p>{run.completed} of {run.total} repositories synced successfully.</p>
         {(run.mode === "connections" || run.mode === "connections-full") &&
           <p>New repositories added to the catalogue: {run.discovery.added}.</p>}
+        {run.unavailable.length > 0 && <>
+          <p>GitHub could not find the following repositories with any linked credential. They may have been deleted, moved, or made private. Check access before removing local data.</p>
+          {run.unavailable.map(repo => <div key={repo.repositoryId} className="inline-actions my-2">
+            <Link href={`/repositories/${encodeURIComponent(repo.repositoryId)}#repository-credentials`}>{repo.fullName}</Link>
+            {repo.fork && <span>Fork</span>}
+            <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => setRemoving(repo)}>
+              Remove from catalogue
+            </Button>
+          </div>)}
+        </>}
         {run.discovery.errors.map(problem => <div key={problem.id}>
           <p>{problem.connection} — {problem.message}</p>
           <SyncRecovery failure={problem} />
@@ -148,7 +185,7 @@ export function BulkSync({ accounts, linkedAccountIds, initial, visibleRetries, 
       </AlertDescription>
     </Alert>}
     {error && <Alert variant="destructive">
-      <AlertTitle>Bulk sync failed</AlertTitle>
+      <AlertTitle>{error.removal ? "Local removal failed" : "Bulk sync failed"}</AlertTitle>
       <AlertDescription>
         <p>{error.message}</p>
         {error.locked && <SyncRecovery failure={{ failureCode: "vault-locked" }} />}
@@ -158,6 +195,10 @@ export function BulkSync({ accounts, linkedAccountIds, initial, visibleRetries, 
 
   if (!shouldWatch && !run && !error) return children;
   return <>
+    {removing && <ConfirmDialog open onOpenChange={open => { if (!open) setRemoving(undefined); }}
+      destructive title={`Permanently remove ${removing.fullName}?`} confirmLabel="Confirm local removal"
+      description="This deletes the local catalogue entry, notes, tags, setup profiles and saved environment values. Nothing on GitHub will change."
+      onConfirm={() => void removeUnavailable(removing)} />}
     {retryIds.length > 0 && <PostForm className="mb-3" onSubmit={(event) => {
       event.preventDefault();
       void submit("bulk", retryIds, true);

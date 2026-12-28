@@ -11,6 +11,11 @@ export function SyncRecovery({ failure, repositoryId, overview = false }: {
   overview?: boolean;
 }) {
   const repositoryHref = repositoryId && `/repositories/${encodeURIComponent(repositoryId)}`;
+  if (overview && repositoryHref && failure.failureCode === "access-review") {
+    return <p>The repository may have been deleted, moved, or made private.{" "}
+      <Link href={`${repositoryHref}#repository-credentials`}>Review access</Link>
+      {" or "}<Link href="#local-removal">review local removal</Link>.</p>;
+  }
   if (repositoryHref && isAmbiguousAccess(failure.failureCode)) {
     return <Link href={`${repositoryHref}#repository-credentials`}>Review access</Link>;
   }

@@ -9,7 +9,7 @@ import { GitHubClient, GitHubFailure } from "../src/server/github/client";
 import { bulkState, cancelBulk, processBulk, resumeBulk, startBulk } from "../src/server/github/bulk";
 import { readSnapshots, syncRepository } from "../src/server/github/sync";
 import { RequestError } from "../src/server/http";
-import { repositoryLocalAction, repositoryNotes } from "../src/server/repository-local";
+import { repositoryLocalAction, repositoryNotes, unavailableRepositories } from "../src/server/repository-local";
 import { encryptedSecret } from "../src/server/vault";
 import { fixtureRepository } from "./support/github";
 
@@ -86,6 +86,34 @@ test("coalesces overlapping syncs, preserves local data, and tries other credent
     expect(check.status).toBe("partial");
     expect(orm.select().from(syncRecords).get()).toMatchObject({ commitState: "stale", commitSha: sha });
     expect(orm.select().from(repositories).get()?.description).toBe("New metadata");
+  } finally { client.close(); }
+});
+
+test("local cleanup requires all links to be unavailable and rejects stale reviews", async () => {
+  const { orm, client, key } = seed();
+  try {
+    orm.insert(accounts).values({ id: "other", nodeId: "other", login: "beta" }).run();
+    orm.update(credentials).set({ accountId: "other" }).where(eq(credentials.id, "alternate")).run();
+    const missing = {
+      repository: async () => { throw new GitHubFailure("unavailable", 404); },
+      latestCommit: async () => commit,
+    };
+    await syncRepository(orm, "local", key, missing, { accountIds: ["user"] });
+    expect(unavailableRepositories(orm)).toEqual([]);
+    await syncRepository(orm, "local", key, missing);
+    const [review] = unavailableRepositories(orm);
+    expect(review).toMatchObject({ repositoryId: "local", fullName: initial.fullName, revision: 1 });
+    const remove = { ...review, action: "removeUnavailable", confirm: review.fullName };
+    expect(() => repositoryLocalAction(orm, { ...remove, attemptedAt: "older" })).toThrow(/changed/);
+    repositoryLocalAction(orm, { action: "saveNote", repositoryId: "local", title: "Keep", body: "Offline" });
+    expect(() => repositoryLocalAction(orm, remove)).toThrow(/another tab/);
+    const [updated] = unavailableRepositories(orm);
+    orm.update(repositoryCredentials).set({ access: "unknown" }).where(eq(repositoryCredentials.credentialId, "alternate")).run();
+    expect(unavailableRepositories(orm)).toEqual([]);
+    expect(() => repositoryLocalAction(orm, { ...remove, ...updated })).toThrow(/changed/);
+    await syncRepository(orm, "local", key, { ...missing, repository: async () => initial });
+    expect(unavailableRepositories(orm)).toEqual([]);
+    expect(repositoryNotes("local", orm)[0].title).toBe("Keep");
   } finally { client.close(); }
 });
 

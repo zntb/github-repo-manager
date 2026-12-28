@@ -7,6 +7,7 @@ import { pageWindow } from "../../lib/pagination";
 import type { AppDatabase, AppTransaction } from "../db";
 import { bulkItems, bulkResults, bulkRuns, credentials, repositories, repositoryCredentials } from "../db/schema";
 import { RequestError } from "../http";
+import { unavailableRepositories } from "../repository-local";
 import { readSecretBytes } from "../vault";
 import { GitHubFailure, github } from "./client";
 import { discoverConnection } from "./imports";
@@ -73,6 +74,14 @@ export function bulkState(db: AppDatabase, reportPage = 1): BulkState {
     if (!run) return { run: null, summary, report, hasIncomplete };
     const items = tx.select().from(bulkItems).where(eq(bulkItems.runId, run.id)).orderBy(bulkItems.position).all();
     const repos = items.filter(item => item.kind === "repository");
+    const reviews = new Map<string, string>();
+    if (run.status === "completed") {
+      for (const item of repos) {
+        if (item.result?.kind === "repository" && item.result.outcome.failureCode === "access-review") {
+          reviews.set(item.targetId, item.result.outcome.attemptedAt);
+        }
+      }
+    }
     const connections = items.filter(item => item.kind === "connection");
     const discovery: BulkRun["discovery"] = { total: connections.length, processed: 0, added: 0, errors: [] };
     for (const item of connections) {
@@ -93,6 +102,7 @@ export function bulkState(db: AppDatabase, reportPage = 1): BulkState {
         id: run.id, accountIds: run.accountIds, mode: run.mode, status: run.status, phase: run.phase,
         cancelRequested: run.cancelRequested, pauseReason: run.pauseReason,
         total: repos.length, processed: repos.filter(item => item.result).length,
+        unavailable: reviews.size ? unavailableRepositories(tx).filter(repo => reviews.get(repo.repositoryId) === repo.attemptedAt) : [],
         completed: repos.filter(item => item.result?.kind === "repository" && item.result.outcome.status === "complete").length,
         current: run.status === "running" ? activeItems.find(item => !item.result)?.label ?? null : null,
         discovery,

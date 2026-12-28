@@ -33,7 +33,8 @@ export function SyncRepository({ repositoryId, accounts, latest }: {
 
   return <section className="panel" aria-labelledby="sync-heading">
     <h2 id="sync-heading">GitHub sync</h2>
-    {!result && <p>{latest ? `${syncLabels[latest.status]}. ${latest.message}` : "This repository has never been synced."}</p>}
+    {!result && <p>{latest?.failureCode === "access-review" ? latest.message :
+      latest ? `${syncLabels[latest.status]}. ${latest.message}` : "This repository has never been synced."}</p>}
     {!result && !error && enabled && latest && latest.status !== "complete" &&
       <SyncRecovery failure={latest} repositoryId={repositoryId} overview />}
     <SyncAccounts accounts={accounts} selected={accountIds} onChange={setAccountIds} disabled={pending} />
@@ -57,7 +58,7 @@ export function SyncRepository({ repositoryId, accounts, latest }: {
     </PostForm> : <p>Import again through a GitHub credential to enable sync.</p>}
     {result && <Alert role={result.status === "complete" ? "status" : "alert"}
       variant={result.status === "complete" ? "default" : "destructive"}>
-      <AlertTitle>{outcomeTitles[result.status]}</AlertTitle>
+      <AlertTitle>{result.failureCode === "access-review" ? "Repository unavailable" : outcomeTitles[result.status]}</AlertTitle>
       <AlertDescription>
         <p>{result.message}</p>
         {result.status !== "complete" && <SyncRecovery failure={result} repositoryId={repositoryId} overview />}

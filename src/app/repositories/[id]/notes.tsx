@@ -102,11 +102,11 @@ export function RemoveRepository({ repositoryId, fullName, revision }: { reposit
   }
 
   return (
-    <section className="panel" aria-label="Local repository removal">
+    <section id="local-removal" className="panel" aria-label="Local repository removal">
       {confirm ? (
         <>
           <h2>Permanently remove {fullName}?</h2>
-          <p>This deletes the local catalogue entry and its notes and settings.</p>
+          <p>This deletes the local catalogue entry, notes, tags, setup profiles and saved environment values. Nothing on GitHub will change.</p>
           <div className="inline-actions">
             <Button type="button" variant="destructive" disabled={pending} onClick={remove}>Confirm local removal</Button>
             <Button type="button" variant="outline" disabled={pending} onClick={() => setConfirm(undefined)}>Cancel</Button>

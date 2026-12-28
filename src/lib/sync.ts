@@ -36,6 +36,14 @@ export type BulkItemResult =
   | { kind: "repository"; outcome: SyncOutcome }
   | ({ kind: "connection"; added: number; error?: string } & SyncFailure);
 
+export interface UnavailableRepository {
+  repositoryId: string;
+  fullName: string;
+  fork: boolean;
+  revision: number;
+  attemptedAt: string;
+}
+
 export interface BulkRun {
   id: string;
   accountIds: string[] | null;
@@ -47,6 +55,7 @@ export interface BulkRun {
   total: number;
   processed: number;
   completed: number;
+  unavailable: UnavailableRepository[];
   current: string | null;
   discovery: { total: number; processed: number; added: number;
     errors: Array<SyncFailure & { id: string; connection: string; message: string }> };

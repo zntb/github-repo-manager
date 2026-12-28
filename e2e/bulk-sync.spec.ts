@@ -168,6 +168,44 @@ test("discovers all connected accounts from an empty catalogue and flags unavail
   await expect(catalogue.getByRole("rowheader")).toHaveText(["alpha/extra"]);
 });
 
+test("a missing fork can be removed from the bulk report after confirmation and stays out of retries", async ({ app, page }) => {
+  await fixturePost(page.request, app.origin, "/api/vault", { action: "create", passphrase: fixturePassphrase });
+  await fixtureCredential(page.request, app.origin);
+  await githubState(app.path, { fork: "alpha/extra" });
+  await page.goto(app.origin);
+  const panel = page.getByRole("region", { name: "Bulk sync" });
+  const discover = panel.getByRole("button", { name: "Discover and sync all connections" });
+  await discover.click();
+  await expect(panel.getByRole("status")).toContainText("3 of 3");
+  const catalogue = page.getByRole("table", { name: "Repositories" });
+  const fork = catalogue.getByRole("link", { name: "alpha/extra" });
+  await expect(fork).toBeVisible();
+  await githubState(app.path, { missingExtra: true });
+  await discover.click();
+  const alert = panel.getByRole("alert");
+  await expect(alert).toContainText("Bulk sync needs review");
+  await expect(alert).toContainText("2 of 3");
+  await expect(alert).toContainText("alpha/extra");
+  await expect(alert).toContainText("Fork");
+  const remove = alert.getByRole("button", { name: "Remove from catalogue" });
+  await remove.click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("alpha/extra");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(fork).toBeVisible();
+  await remove.click();
+  await dialog.getByRole("button", { name: "Confirm local removal" }).click();
+  await expect(panel.getByRole("status")).toContainText("Removed alpha/extra");
+  await expect(panel.getByRole("status")).toContainText("2 of 2");
+  await expect(fork).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: /Retry incomplete/ })).toHaveCount(0);
+  await page.reload();
+  await expect(panel.getByRole("status")).toContainText("2 of 2");
+  await discover.click();
+  await expect(panel.getByRole("status")).toContainText("New repositories added to the catalogue: 0.");
+  await expect(catalogue.getByRole("rowheader")).toHaveCount(2);
+});
+
 test("fast connections sync skips unchanged work while thorough sync refreshes it", async ({ app, page }) => {
   await fixturePost(page.request, app.origin, "/api/vault", { action: "create", passphrase: fixturePassphrase });
   const credential = await fixtureCredential(page.request, app.origin);

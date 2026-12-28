@@ -1,9 +1,10 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, exists, ne, notExists, sql } from "drizzle-orm";
 import type { Note } from "../lib/notes";
+import type { UnavailableRepository } from "../lib/sync";
 import { database, type AppDatabase } from "./db";
-import { notes, repositories } from "./db/schema";
+import { bulkItems, notes, repositories, repositoryCredentials, syncRecords } from "./db/schema";
 import { RequestError } from "./http";
 
 type ReadDB = Pick<AppDatabase, "select">;
@@ -36,14 +37,35 @@ export function repositoryNotes(id: string, db = database()): Note[] {
     .from(notes).where(eq(notes.repositoryId, id)).orderBy(desc(notes.updatedAt), notes.id).all();
 }
 
+// A later import or token replacement can restore or reset access without a new sync.
+export function unavailableRepositories(db: ReadDB, id?: string): UnavailableRepository[] {
+  const linked = eq(repositoryCredentials.repositoryId, repositories.id);
+  return db.select({
+    repositoryId: repositories.id, fullName: repositories.fullName, fork: repositories.fork,
+    revision: repositories.localRevision, attemptedAt: syncRecords.attemptedAt,
+  }).from(repositories).innerJoin(syncRecords, eq(syncRecords.repositoryId, repositories.id))
+    .where(and(id ? eq(repositories.id, id) : undefined, eq(syncRecords.failureCode, "access-review"),
+      exists(db.select().from(repositoryCredentials).where(linked)),
+      notExists(db.select().from(repositoryCredentials).where(and(linked, ne(repositoryCredentials.access, "unavailable"))))))
+    .orderBy(repositories.fullName).all();
+}
+
 export function repositoryLocalAction(db: AppDatabase, fields: Record<string, unknown>, now = new Date().toISOString()) {
   const { action, repositoryId, noteId } = fields;
   if (typeof repositoryId !== "string" || !repositoryId) throw new RequestError(400, "Select a repository.");
   return db.transaction((tx) => {
     const repository = requireRepository(tx, repositoryId);
-    if (action === "remove") {
+    if (action === "remove" || action === "removeUnavailable") {
       if (fields.confirm !== repository.fullName) throw new RequestError(400, "Confirm the permanent local removal first.");
       checkRevision(fields.revision, repository.localRevision, "This repository’s local data");
+      if (action === "removeUnavailable") {
+        const [review] = unavailableRepositories(tx, repositoryId);
+        if (!review || review.attemptedAt !== fields.attemptedAt) {
+          throw new RequestError(409, "Repository access or sync results changed. Review the repository again.");
+        }
+      }
+      // Bulk work targets both credentials and repositories and has no repository foreign key.
+      tx.delete(bulkItems).where(and(eq(bulkItems.kind, "repository"), eq(bulkItems.targetId, repositoryId))).run();
       tx.delete(repositories).where(eq(repositories.id, repositoryId)).run();
       return { removed: true };
     }
