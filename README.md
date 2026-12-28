@@ -205,7 +205,15 @@ If a record changed before you could delete it, review the latest version and se
 
 Sync a repository from Overview or use **Sync all linked repositories** in the catalogue. A preferred or most recently successful credential is tried first. When GitHub reports the same metadata as the last complete sync, the app skips the commit and stack requests and reports **No changes since the last sync.** Bulk runs with at least five pending repositories use the GitHub repository listing to get that metadata, so unchanged repositories need no per-repository request. GitHub access indicators describe the most recent observed result. GitHub may return an unavailable response when a credential loses private access.
 
-When you have multiple GitHub accounts, use **GitHub accounts to sync** in the catalogue’s **Bulk sync** panel to choose one or more logins. **All accounts** is the default. Each login includes its personal and organization credentials. Sync and retries use only credentials from the selected accounts. A repository linked to multiple accounts also has this choice on its Overview. A paused bulk run keeps its original selection when you resume it.
+### Preview the sync selection
+
+The catalogue’s **Account** filter changes which rows you see. **GitHub accounts to sync** in the **Bulk sync** panel controls which logins can sync. The default is **All accounts**. When the applied filter and the selection differ, choose **Use filtered account** to sync just that login. This leaves your catalogue filters in place.
+
+Check the preview above the sync buttons. It lists selected logins and counts their personal and organization credentials, including credentials that have yet to import a repository. The linked repository count covers all catalogue pages, counts each shared repository once, and excludes local-only entries. Discovery can increase the total. Retry actions process only the eligible subset of the selection.
+
+Discovery, fallback requests, retries, and resumed work use only the selected accounts. If connections or repository links change before submission, the app asks you to review the updated selection before it starts a run. Reconnect a missing account before resuming a paused run, or cancel the run and choose a new selection. A repository linked to multiple accounts also has an account selector on its Overview.
+
+### Run a bulk sync
 
 Use **Discover and sync all connections** in the catalogue to check every connected credential, add repositories they can discover, and refresh linked repositories. This faster mode skips unchanged repositories. Use **Discover and thoroughly sync all connections** to fetch fresh metadata, commits, and stack scans for every repository, even when it has not changed. Unlock the vault before running either mode.
 

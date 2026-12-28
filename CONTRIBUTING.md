@@ -32,6 +32,12 @@ Send the revision that the editor opened with each update or delete. In the same
 
 Use the [two-tab tests](e2e/edit-conflicts.spec.ts) to check stale saves, deletes, and draft recovery. Only a conflict tagged `stale` should trigger version review. Keep actual environment values out of errors and comparisons.
 
+### Changes to bulk sync
+
+The [selection query](src/server/github/sync-selection.ts) groups credentials and repository links by GitHub account. The [preview](src/lib/sync-selection.ts) counts shared repositories once. Keep the query independent of catalogue filters and pagination. Validate the preview inside the transaction that creates the run, before replacing the previous report. Preserve the saved account IDs through discovery, fallback requests, and resume.
+
+Use the [sync tests](tests/sync.test.ts) and [browser checks](e2e/bulk-sync.spec.ts) to exercise shared repositories, credentials without links, filtered retries, and accounts disconnected between preview and submission.
+
 ## Open a pull request
 
 Keep the change focused. Explain the problem, what you changed, and how you verified it. Link relevant issues and include screenshots for visible changes when they help reviewers. Update the documentation when behavior or setup changes. Contributions are licensed under the project's [MIT License](LICENSE).

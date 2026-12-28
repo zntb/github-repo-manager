@@ -9,8 +9,7 @@ import { syncFailureCause } from "@/lib/sync";
 import { loadCatalogue } from "@/server/catalogue";
 import { savedCatalogueViews } from "@/server/catalogue-organization";
 import { openPageDatabase } from "@/server/db";
-import { eq } from "drizzle-orm";
-import { accounts as githubAccounts, credentials } from "@/server/db/schema";
+import { syncAccounts } from "@/server/github/sync-selection";
 import { bulkState } from "@/server/github/bulk";
 import { BulkSync } from "./bulk-sync";
 import { SyncRecovery } from "./sync-recovery";
@@ -74,8 +73,7 @@ export default async function CataloguePage({ searchParams }: {
   const query = catalogueQuery(filters);
   const { db, error } = openPageDatabase();
   if (error) return <DatabaseFailure error={error} />;
-  const syncAccounts = db.selectDistinct({ id: githubAccounts.id, login: githubAccounts.login }).from(githubAccounts)
-    .innerJoin(credentials, eq(credentials.accountId, githubAccounts.id)).orderBy(githubAccounts.login).all();
+  const connected = syncAccounts(db);
   const catalogue = loadCatalogue();
   const entries = filterCatalogue(catalogue, filters);
   const page = pageWindow(readPage(params.page), entries.length);
@@ -88,7 +86,6 @@ export default async function CataloguePage({ searchParams }: {
     .map(entry => ({ id: entry.id, accountIds: entry.accounts.map(account => account.id) }));
   const viewHref = filters.attention ? "/?view=attention" : filters.favorites ? "/?favorites=true" : "/";
   const accounts = new Map(catalogue.flatMap(entry => entry.accounts.map(account => [account.id, account.login] as const)));
-  const linkedAccountIds = [...accounts.keys()];
   if (filters.account && !accounts.has(filters.account)) accounts.set(filters.account, "Unavailable account");
   function options(values: string[], selected: string) {
     return [...new Set(selected ? [...values, selected] : values)].sort();
@@ -208,7 +205,7 @@ export default async function CataloguePage({ searchParams }: {
           <p className="result-count" role="status">{entries.length} of {catalogue.length} {catalogue.length === 1 ? "repository" : "repositories"}</p>
         </>
       )}
-      <BulkSync key={reportPage} accounts={syncAccounts} linkedAccountIds={linkedAccountIds}
+      <BulkSync key={reportPage} accounts={connected} filteredAccountId={filters.account}
         initial={bulk} visibleRetries={visibleRetries} query={query} cataloguePage={page.page} reportPage={reportPage}>
         {catalogue.length > 0 && (entries.length === 0 ? <Empty className="empty"><EmptyDescription>{filters.attention
             ? "No repositories needing attention match these filters."

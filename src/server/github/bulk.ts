@@ -4,6 +4,7 @@ import { and, count, eq, exists, inArray, isNull, ne, notInArray } from "drizzle
 import type { RemoteRepository } from "../../lib/repository";
 import type { BulkItemResult, BulkMode, BulkPauseReason, BulkRun, BulkState, SyncOutcome } from "../../lib/sync";
 import { pageWindow } from "../../lib/pagination";
+import { syncSelection } from "../../lib/sync-selection";
 import type { AppDatabase, AppTransaction } from "../db";
 import { bulkItems, bulkResults, bulkRuns, credentials, repositories, repositoryCredentials } from "../db/schema";
 import { RequestError } from "../http";
@@ -12,6 +13,7 @@ import { readSecretBytes } from "../vault";
 import { GitHubFailure, github } from "./client";
 import { discoverConnection } from "./imports";
 import { syncRepository } from "./sync";
+import { syncAccounts } from "./sync-selection";
 
 type Run = typeof bulkRuns.$inferSelect;
 type Item = typeof bulkItems.$inferSelect;
@@ -129,18 +131,34 @@ function selectRepositories(tx: AppTransaction, requested?: string[] | "incomple
     .orderBy(repositories.fullName, repositories.id).all();
 }
 
-export function startBulk(db: AppDatabase, mode: BulkMode, requested?: string[] | "incomplete", accountIds?: string[]) {
+function checkAccounts(tx: AppTransaction, accountIds: string[]) {
+  if (!accountIds.length || tx.selectDistinct({ id: credentials.accountId }).from(credentials)
+    .where(inArray(credentials.accountId, accountIds)).all().length !== accountIds.length) {
+    throw new RequestError(409, "A GitHub account is no longer connected. Review the sync selection.", "stale");
+  }
+}
+
+export function startBulk(db: AppDatabase, mode: BulkMode, requested?: string[] | "incomplete", accountIds?: string[],
+  preview?: string[]) {
   const id = randomUUID();
   db.transaction((tx) => {
     const previous = recoverRun(tx);
     if (previous?.status === "running" || previous?.status === "paused") {
       throw new RequestError(409, "A bulk sync already has unfinished work.");
     }
-    const selected = accountIds && inArray(credentials.accountId, accountIds);
-    if (accountIds && (!accountIds.length || tx.selectDistinct({ id: credentials.accountId }).from(credentials)
-      .where(selected).all().length !== accountIds.length)) {
-      throw new RequestError(409, "Check the selected GitHub accounts and try again.");
+    // Validate the displayed selection before replacing the previous run. Freeze
+    // even "All accounts" so later connections cannot expand pending work.
+    if (preview) {
+      const current = syncSelection(syncAccounts(tx), accountIds);
+      if (current.missing || current.accounts.length !== preview.length ||
+        current.accounts.some((account, index) => account.version !== preview[index])) {
+        throw new RequestError(409, "Accounts, credentials or repository links changed. Review the sync selection and try again.", "stale");
+      }
+      accountIds = current.accounts.map(account => account.id);
+    } else if (accountIds) {
+      checkAccounts(tx, accountIds);
     }
+    const selected = accountIds && inArray(credentials.accountId, accountIds);
     tx.delete(bulkRuns).run();
     const discovering = mode === "connections" || mode === "connections-full";
     const targets = discovering ? tx.select({ id: credentials.id, label: credentials.label, owner: credentials.resourceOwner })
@@ -163,6 +181,7 @@ export function resumeBulk(db: AppDatabase, id: string) {
   db.transaction((tx) => {
     const run = recoverRun(tx);
     if (run?.id !== id || run.status !== "paused") throw new RequestError(409, "This bulk sync cannot be resumed.");
+    if (run.accountIds) checkAccounts(tx, run.accountIds);
     tx.update(bulkRuns).set({ status: "running", runnerPid: process.pid, pauseReason: null })
       .where(eq(bulkRuns.id, id)).run();
   }, { behavior: "immediate" });
@@ -216,7 +235,9 @@ function nextItem(db: AppDatabase, id: string) {
     }
     const repository = pending("repository");
     if (repository) return { run, item: repository };
-    if (!run.accountIds && (run.mode === "linked" || run.mode === "connections" || run.mode === "connections-full")) {
+    const allAccounts = !run.accountIds || !tx.select({ id: credentials.id }).from(credentials)
+      .where(notInArray(credentials.accountId, run.accountIds)).limit(1).get();
+    if (allAccounts && (run.mode === "linked" || run.mode === "connections" || run.mode === "connections-full")) {
       tx.delete(bulkResults).where(notInArray(bulkResults.repositoryId, tx.select({ id: bulkItems.targetId })
         .from(bulkItems).where(and(eq(bulkItems.runId, id), eq(bulkItems.kind, "repository"))))).run();
     }

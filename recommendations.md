@@ -1,14 +1,14 @@
 # GitHub Repository Manager improvements
 
-The initial review covered commit `eae1bdf`. Items 1–3 are complete. Items 4–10 are proposals with acceptance checks.
+The initial review covered commit `eae1bdf`. Items 1–4 are complete. Items 5–10 are proposals with acceptance checks.
 
-**Next priority — preview the exact sync selection.** Show which accounts, credentials, and repositories a sync will use before the user starts it.
+**Next priority — separate the latest run from previous results.** After a retry, make it clear which repositories the latest run processed and which results came from earlier runs.
 
 | Suggested order | Improvements | User benefit |
 | --- | --- | --- |
-| Complete | 1–3 | Protect upgrades and edits, and rehearse recovery from older copies |
-| First | 4 | Make sync selection clear before starting |
-| Next | 5–7 | Make sync results, connection changes, and vault expiry predictable |
+| Complete | 1–4 | Protect local work, rehearse recovery, and preview sync selections |
+| First | 5 | Distinguish the latest sync run from earlier results |
+| Next | 6–7 | Make connection changes and vault expiry predictable |
 | Then | 8–10 | Reduce repeat work and make failures easier to investigate |
 
 ## Protect local work
@@ -39,13 +39,13 @@ The [editor](README.md#editing-in-two-tabs) keeps ordinary drafts open and offer
 
 ## Make everyday actions predictable
 
-### 4. Preview the exact sync selection
+### 4. Preview the exact sync selection ✅
 
-The [catalogue](src/app/page.tsx) account filter and [bulk sync](src/app/bulk-sync.tsx) account checkboxes serve different purposes. A filtered view can still launch a sync for all accounts.
+The [bulk sync preview](README.md#preview-the-sync-selection) lists selected logins and counts credentials and distinct linked repositories across the catalogue. It explains that discovery can add more repositories. **Use filtered account** applies the catalogue’s account filter to sync with one click.
 
-Show a live summary directly above the buttons, such as **2 accounts · 3 credentials · 18 linked repositories**. Count shared repositories once. For discovery, explain that the total may grow. When the filter and selection differ, offer **Use filtered account**. If an account disappears before submission, ask the user to review the selection.
+[Bulk sync](src/server/github/bulk.ts) checks the selected accounts, credentials, and repository links against the preview before queuing work. A changed selection requires review. The run saves the chosen login IDs, including when all accounts were selected.
 
-**Acceptance check** — With one account visible in the catalogue and two selected for sync, the preview identifies both logins. Choosing the filtered account restricts discovery, fallback credentials, retries, and resumed work to that account.
+**Verified** — [Browser tests](e2e/bulk-sync.spec.ts) cover the filter shortcut, a shared repository, fallback credentials, retries, and a disconnected account. [Unit tests](tests/sync.test.ts) cover stale selections and resuming with the original login IDs.
 
 ### 5. Separate the latest run from previous results
 

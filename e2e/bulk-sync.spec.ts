@@ -44,6 +44,75 @@ test("chooses GitHub accounts for discovery, thorough sync and linked sync", asy
   await expect(panel.getByRole("status")).toContainText("4 of 4 repositories synced successfully.");
 });
 
+test("previews all accounts independently of the filter and limits discovery, fallback and retries to the filtered login", async ({ app, page }) => {
+  await fixturePost(page.request, app.origin, "/api/vault", { action: "create", passphrase: fixturePassphrase });
+  const alpha = await fixtureCredential(page.request, app.origin);
+  await fixtureCredential(page.request, app.origin, "work");
+  const connected = await fixturePost<Array<{ id: string; label: string }>>(page.request, app.origin, "/api/credentials", {
+    ownerKind: "personal", label: "Beta", resourceOwner: "beta", token: "github_pat_fixture_beta",
+  });
+  await fixtureImport(page.request, app.origin, alpha);
+  await fixtureImport(page.request, app.origin, alpha, "alpha/extra", "node-extra");
+  await githubState(app.path, { shareCore: true });
+  await fixtureImport(page.request, app.origin, connected.find(row => row.label === "Beta")!.id);
+  await page.goto(app.origin);
+  const filters = page.getByRole("form", { name: "Filter repositories" });
+  const account = filters.getByRole("combobox", { name: "Account", exact: true });
+  const [betaId] = await account.selectOption({ label: "beta" });
+  await filters.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByRole("rowheader")).toHaveText(["alpha/core"]);
+  const panel = page.getByRole("region", { name: "Bulk sync" });
+  const preview = panel.getByRole("group", { name: "Sync selection" });
+  await expect(preview).toContainText("2 accounts · 3 credentials · 2 linked repositories");
+  await expect(preview).toContainText("@alpha, @beta");
+  await expect(preview).toContainText("Discovery may add more repositories.");
+  await panel.getByRole("checkbox", { name: "@beta" }).uncheck();
+  await expect(preview).toContainText("1 account · 2 credentials · 2 linked repositories");
+  await preview.getByRole("button", { name: "Use filtered account" }).press("Enter");
+  await expect(preview).toContainText("1 account · 1 credential · 1 linked repository");
+  await expect(preview).not.toContainText("@alpha");
+  await expect(panel.getByRole("checkbox", { name: "@beta" })).toBeChecked();
+  await expect(panel.getByRole("button", { name: "Use filtered account" })).toHaveCount(0);
+  // Beta can now discover beta/public but only the unselected alpha login can read the shared repository.
+  await githubState(app.path, {});
+  await panel.getByRole("button", { name: "Discover and sync selected accounts" }).click();
+  await expect(panel.getByRole("alert")).toContainText("1 of 2 repositories synced successfully.");
+  await expect(preview).toContainText("1 account · 1 credential · 2 linked repositories");
+  const state = async () => (await page.request.get(`${app.origin}/api/sync`)).json() as Promise<BulkState>;
+  expect((await state()).run).toMatchObject({ accountIds: [betaId], discovery: { total: 1, added: 1 } });
+  await page.reload();
+  await expect(preview).not.toContainText("@alpha");
+  await githubState(app.path, { shareCore: true });
+  await panel.getByRole("button", { name: "Retry incomplete syncs for selected accounts" }).click();
+  await expect(panel.getByRole("status")).toContainText("1 of 1 repositories synced successfully.");
+  expect((await state()).run).toMatchObject({ accountIds: [betaId], mode: "selected" });
+});
+
+test("a disconnected account invalidates an all-accounts preview before any sync starts", async ({ app, page }) => {
+  await fixturePost(page.request, app.origin, "/api/vault", { action: "create", passphrase: fixturePassphrase });
+  const alpha = await fixtureCredential(page.request, app.origin);
+  await fixturePost(page.request, app.origin, "/api/credentials", {
+    ownerKind: "personal", label: "Beta", resourceOwner: "beta", token: "github_pat_fixture_beta",
+  });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(app.origin);
+  const panel = page.getByRole("region", { name: "Bulk sync" });
+  const preview = panel.getByRole("group", { name: "Sync selection" });
+  await expect(preview).toContainText("2 accounts · 2 credentials · 0 linked repositories");
+  await fixturePost(page.request, app.origin, "/api/credentials", { action: "disconnect", credentialId: alpha });
+  const discover = panel.getByRole("button", { name: "Discover and sync all connections" });
+  await discover.click();
+  await expect(panel.getByRole("alert")).toContainText("Review the sync selection");
+  expect((await (await page.request.get(`${app.origin}/api/sync`)).json()).run).toBeNull();
+  await expect(panel.getByRole("checkbox", { name: "@alpha" })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Discover and sync selected accounts" })).toBeDisabled();
+  await panel.getByRole("checkbox", { name: "@beta" }).check();
+  await expect(preview).toContainText("1 account · 1 credential · 0 linked repositories");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await discover.click();
+  await expect(panel.getByRole("status")).toContainText("1 of 1 repositories synced successfully.");
+});
+
 test("shows bulk outcomes, defers rate-limited work, and retries incomplete results after restart", async ({ app, page }) => {
   await fixturePost(page.request, app.origin, "/api/vault", { action: "create", passphrase: fixturePassphrase });
   const alpha = await fixtureCredential(page.request, app.origin);
@@ -220,7 +289,7 @@ test("fast connections sync skips unchanged work while thorough sync refreshes i
   await expect(row).toContainText("No changes since the last sync.");
   const request = page.waitForRequest(item => item.url().endsWith("/api/sync") && item.method() === "POST");
   await bulk.getByRole("button", { name: "Discover and thoroughly sync all connections" }).click();
-  expect((await request).postDataJSON()).toEqual({ action: "connections-full" });
+  expect((await request).postDataJSON()).toEqual({ action: "connections-full", preview: [expect.stringMatching(/^[a-f0-9]{64}$/)] });
   await expect(row).toContainText("Repository refreshed.");
   await expect(bulk.getByRole("status")).toContainText("3 of 3 repositories synced successfully.");
 });
@@ -277,7 +346,8 @@ test("shows sync recovery actions and retries only visible incomplete repositori
   await githubState(app.path, {});
   const request = page.waitForRequest(item => item.url().endsWith("/api/sync") && item.method() === "POST");
   await retry.click();
-  expect((await request).postDataJSON()).toEqual({ action: "bulk", ids: [coreId], visible: true });
+  expect((await request).postDataJSON()).toEqual({ action: "bulk", ids: [coreId], visible: true,
+    preview: [expect.any(String), expect.any(String)] });
   await expect(page.getByText("1 of 1 repositories synced successfully.")).toBeVisible();
   await expect(page).toHaveURL(url);
   await expect(page.getByText("No repositories needing attention match these filters.")).toBeVisible();

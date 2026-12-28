@@ -3,11 +3,13 @@ import { eq } from "drizzle-orm";
 import { expect, test } from "vitest";
 import type { RemoteRepository } from "../src/lib/repository";
 import { syncFailureCause, type SyncFailureCode } from "../src/lib/sync";
+import { syncSelection } from "../src/lib/sync-selection";
 import { openDatabase } from "../src/server/db";
 import { accounts, bulkResults, bulkRuns, credentials, repositories, repositoryCredentials, secrets, syncRecords, validators } from "../src/server/db/schema";
 import { GitHubClient, GitHubFailure } from "../src/server/github/client";
 import { bulkState, cancelBulk, processBulk, resumeBulk, startBulk } from "../src/server/github/bulk";
 import { readSnapshots, syncRepository } from "../src/server/github/sync";
+import { syncAccounts } from "../src/server/github/sync-selection";
 import { RequestError } from "../src/server/http";
 import { repositoryLocalAction, repositoryNotes, unavailableRepositories } from "../src/server/repository-local";
 import { encryptedSecret } from "../src/server/vault";
@@ -331,6 +333,48 @@ test("persists the earliest retry time and clears the failure after a successful
   } finally { client.close(); }
 });
 
+test("the sync preview counts each account, credential and shared repository once and detects changed links", async () => {
+  const { orm, client, key } = seed();
+  try {
+    const original = syncAccounts(orm);
+    expect(original).toMatchObject([{ login: "alpha", credentialCount: 2, repositoryIds: ["local"] }]);
+    expect(syncSelection(original, [])).toMatchObject({ accounts: [], credentials: 0, repositories: 0, missing: false });
+    expect(syncSelection(original, ["gone"]).missing).toBe(true);
+    orm.insert(accounts).values({ id: "other", nodeId: "other", login: "beta" }).run();
+    orm.update(credentials).set({ accountId: "other" }).where(eq(credentials.id, "alternate")).run();
+    const shared = syncAccounts(orm);
+    expect(syncSelection(shared)).toMatchObject({ credentials: 2, repositories: 1 });
+    expect(syncSelection(shared, ["user"])).toMatchObject({ credentials: 1, repositories: 1 });
+    expect(() => startBulk(orm, "connections", undefined, undefined, original.map(row => row.version))).toThrow(/Review/);
+    const versions = shared.map(row => row.version);
+    orm.delete(repositoryCredentials).where(eq(repositoryCredentials.credentialId, "alternate")).run();
+    expect(syncSelection(syncAccounts(orm), ["other"])).toMatchObject({ credentials: 1, repositories: 0 });
+    expect(() => startBulk(orm, "linked", undefined, undefined, versions)).toThrow(/Review/);
+    expect(bulkState(orm).run).toBeNull();
+    const id = startBulk(orm, "connections", undefined, ["user"], [shared[0].version]);
+    expect(bulkState(orm).run).toMatchObject({ accountIds: ["user"], discovery: { total: 1 } });
+    cancelBulk(orm, id);
+    await processBulk(orm, id, key);
+  } finally { client.close(); }
+});
+
+test("an all-accounts preview freezes the logins on pause and refuses to resume with a missing account", async () => {
+  const { orm, client } = seed();
+  try {
+    const versions = syncAccounts(orm).map(account => account.version);
+    const id = startBulk(orm, "linked", undefined, undefined, versions);
+    await processBulk(orm, id, () => { throw new RequestError(423, "Locked"); });
+    expect(bulkState(orm).run).toMatchObject({ accountIds: ["user"], status: "paused" });
+    orm.insert(accounts).values({ id: "other", nodeId: "other", login: "beta" }).run();
+    orm.update(credentials).set({ accountId: "other" }).run();
+    expect(() => resumeBulk(orm, id)).toThrow(/no longer connected/);
+    expect(bulkState(orm).run).toMatchObject({ id, status: "paused", processed: 0 });
+    cancelBulk(orm, id);
+    expect(() => startBulk(orm, "connections", undefined, ["user"], versions)).toThrow(/Review/);
+    expect(bulkState(orm).run).toMatchObject({ id, status: "cancelled" });
+  } finally { client.close(); }
+});
+
 test("skips unchanged bulk repositories with no repository requests after one listing", async () => {
   const { orm, client, key } = seed();
   const original = globalThis.fetch;
@@ -379,7 +423,8 @@ test("skips unchanged bulk repositories with no repository requests after one li
       if (url.pathname.startsWith("/repos/")) repositoryRequests++;
       return Response.json({}, { status: 404 });
     };
-    const runId = startBulk(orm, "linked", undefined, ["user"]);
+    const preview = syncSelection(syncAccounts(orm), ["user"]);
+    const runId = startBulk(orm, "linked", undefined, ["user"], preview.accounts.map(account => account.version));
     await processBulk(orm, runId, () => { throw new RequestError(423, "Locked"); });
     expect(bulkState(orm).run).toMatchObject({ accountIds: ["user"], status: "paused" });
     resumeBulk(orm, runId);
