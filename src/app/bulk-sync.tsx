@@ -13,6 +13,7 @@ import { LocalApiError, localApi } from "./client-http";
 import { PostForm } from "./post-form";
 import { ConfirmDialog } from "./confirm-dialog";
 import { SyncRecovery } from "./sync-recovery";
+import { useVaultActivity } from "./vault-session";
 import { RepositoryLink } from "./repository-link";
 import { LocalTime } from "./local-time";
 import { SyncAccounts } from "./sync-accounts";
@@ -67,6 +68,7 @@ export function BulkSync({ accounts, filteredAccountId, initial, visibleRetries,
   const [error, setError] = useState<{ message: string; locked: boolean; visible: boolean; removal?: boolean; stale?: boolean }>();
   const { run, summary, report } = bulk;
   const running = run?.status === "running";
+  useVaultActivity(running, "bulk");
   const active = running || run?.status === "paused";
   const accountIds = active ? run.accountIds ?? undefined : selected;
   const selection = syncSelection(accounts, accountIds);

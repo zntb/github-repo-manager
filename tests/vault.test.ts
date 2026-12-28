@@ -6,7 +6,7 @@ import { guardRequest } from "../src/server/http";
 import { freeAttempts, longestDelay, UnlockAttempts } from "../src/server/vault/attempts";
 import { encryptedSecret, readSecret, readSecretBytes } from "../src/server/vault";
 import { seal, unseal, unwrapKey, wrapKey } from "../src/server/vault/crypto";
-import { idleMilliseconds, VaultSessions } from "../src/server/vault/sessions";
+import { idleMilliseconds, sessionMilliseconds, VaultSessions } from "../src/server/vault/sessions";
 
 test("scrypt wrapping only opens under the correct passphrase", async () => {
   const key = randomBytes(32);
@@ -24,6 +24,18 @@ test("secret encryption authenticates ciphertext and record identity", () => {
   expect(() => unseal(key, "record:2:field", ciphertext)).toThrow();
   ciphertext.tag[0] ^= 0x80;
   expect(() => unseal(key, "record:1:field", ciphertext)).toThrow();
+});
+
+test("status checks never renew an unlock and protected activity cannot pass the absolute limit", () => {
+  let time = 0;
+  const sessions = new VaultSessions(() => time);
+  const idle = sessions.create(Buffer.alloc(32));
+  const active = sessions.create(Buffer.alloc(32));
+  for (time = 60_000; time < sessionMilliseconds; time += 60_000) {
+    expect(sessions.get(idle.token)?.expires).toBe(time < idleMilliseconds ? idleMilliseconds : undefined);
+    expect(sessions.get(active.token, true)?.expires).toBe(Math.min(time + idleMilliseconds, sessionMilliseconds));
+  }
+  expect(sessions.get(active.token, true)).toBeUndefined();
 });
 
 test("a session expires when idle and an empty process cannot recover it", () => {

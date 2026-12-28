@@ -5,6 +5,8 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ConfirmDialog } from "../confirm-dialog";
+import { SecretInput } from "../vault-controls";
+import { useVaultActivity } from "../vault-session";
 import { PostForm } from "../post-form";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -54,6 +56,7 @@ export default function ConnectionsPage() {
   const pending = Boolean(busy);
   const [notice, setNotice] = useState<Notice>();
   const [replacing, setReplacing] = useState<string>();
+  useVaultActivity(Boolean(replacing));
   const [disconnecting, setDisconnecting] = useState<{ connection: Connection; preview: DisconnectPreview }>();
   const [checking, setChecking] = useState<string>();
   const focusAfter = useRef<string | null>(null);
@@ -172,7 +175,7 @@ export default function ConnectionsPage() {
                   form.reset();
                   void manage(connection, { action: "replace", token });
                 }}>
-                  <label>Replacement token <Input name="token" type="password" autoComplete="off" maxLength={500} required /></label>
+                  <label>Replacement token <SecretInput name="token" maxLength={500} required /></label>
                   <Button type="submit" disabled={pending}>Save replacement</Button>
                   <Button type="button" variant="outline" disabled={pending}
                     onClick={() => { setNotice(undefined); setReplacing(undefined); }}>Cancel</Button>
@@ -198,7 +201,7 @@ export default function ConnectionsPage() {
           <label htmlFor="resource-owner">Resource owner</label>
           <Input id="resource-owner" name="resourceOwner" required maxLength={100} />
           <label htmlFor="github-token">Fine-grained GitHub token</label>
-          <Input id="github-token" name="token" autoComplete="off" type="password" required maxLength={500} />
+          <SecretInput id="github-token" name="token" required maxLength={500} />
           <Button type="submit" disabled={pending}>{busy === "connect" ? "Checking credential…" : "Connect credential"}</Button>
         </PostForm>
       </section>

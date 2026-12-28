@@ -4,7 +4,7 @@ import { cookieName, sessionMilliseconds, vaultSessions } from "@/server/vault/s
 
 export const GET = localRoute((request) => {
   const session = vaultSessions.get(request.cookies.get(cookieName)?.value);
-  return json({ exists: Boolean(vaultEnvelope()), unlocked: Boolean(session), expires: session?.expires });
+  return json({ exists: Boolean(vaultEnvelope()), unlocked: Boolean(session), expires: session?.expires, now: Date.now() });
 });
 
 function validPassphrase(value: unknown): value is string {
@@ -29,7 +29,7 @@ export const POST = localRoute(async (request) => {
   const { token, expires } = action === "change"
     ? await changeVaultPassphrase(request, passphrase, nextPassphrase as string)
     : await startVaultSession(action, passphrase, cookie);
-  const response = json({ exists: true, unlocked: true, expires });
+  const response = json({ exists: true, unlocked: true, expires, now: Date.now() });
   response.cookies.set(cookieName, token, { ...options, maxAge: sessionMilliseconds / 1000 });
   return response;
 });

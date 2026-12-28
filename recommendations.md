@@ -1,14 +1,14 @@
 # GitHub Repository Manager improvements
 
-The initial review covered commit `eae1bdf`. Items 1–6 are complete. Items 7–10 are proposals with acceptance checks.
+The initial review covered commit `eae1bdf`. Items 1–7 are complete. Items 8–10 are proposals with acceptance checks.
 
-**Next priority — warn before the vault locks.** Show when the current session expires and give people time to finish protected edits.
+**Next priority — reconcile uncertain saves before retrying.** Check whether a save succeeded after a lost response so a retry cannot create a duplicate.
 
 | Suggested order | Improvements | User benefit |
 | --- | --- | --- |
-| Complete | 1–6 | Protect local work, rehearse recovery, clarify sync results and check credential access |
-| First | 7 | Warn before the vault locks |
-| Then | 8–10 | Reduce repeat work and make failures easier to investigate |
+| Complete | 1–7 | Protect local work, rehearse recovery, clarify sync results, check credential access and warn before locking |
+| First | 8 | Avoid duplicate notes and credentials after a lost response |
+| Then | 9–10 | Make diagnostics and exports easier to review for private data |
 
 ## Protect local work
 
@@ -62,11 +62,13 @@ The [bulk report](README.md#read-bulk-results-and-retry) separates **This run** 
 
 **Verified** — [Browser tests](e2e/credential-management.spec.ts) disconnected a credential linked to two repositories. The dialog correctly predicted that one would become local-only and one would keep another credential. Both kept their notes. A single status message appeared and focus moved to the next credential or heading. [Unit tests](tests/credentials.test.ts) covered stale confirmations, concurrent replacement and rate limits. The [upgrade test](tests/release.test.ts) preserved an existing token and its validation time.
 
-### 7. Warn before the vault locks
+### 7. Warn before the vault locks ✅
 
-Use the expiry already returned by the [vault endpoint](src/app/api/vault/route.ts) to show a compact lock indicator and **Lock now** in navigation. Give one warning shortly before expiry when a protected editor or sync is active. Keep [session limits](src/server/vault/sessions.ts) enforced on the server and ensure status checks never extend them, consistent with [OWASP session guidance](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#session-expiration).
+[Navigation](README.md#before-the-vault-locks) shows the remaining time and offers **Lock now**. A tab with a protected editor or running sync warns once in the last minute. Unlocking in place preserves the current repository or bulk report.
 
-**Acceptance check** — Leave two tabs open through expiry. Both hide protected values, the pending bulk run can resume after unlock, and the user returns to the same repository or run. Secret inputs stay empty.
+The [vault endpoint](src/app/api/vault/route.ts) reports the server clock and expiry without extending the session. The [server](src/server/vault/sessions.ts) enforces both limits in line with [OWASP session guidance](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#session-expiration).
+
+**Verified** — [Session tests](tests/vault.test.ts) covered idle expiry and the absolute limit. [Browser tests](e2e/vault.spec.ts) checked masking and empty secret inputs across two tabs. The [bulk sync test](e2e/bulk-sync.spec.ts) unlocked on the same report and resumed the original run.
 
 ## Reduce repeat work and improve support
 

@@ -11,8 +11,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { setupKinds, type EnvironmentVariable, type SetupItem, type SetupProfile } from "@/lib/setup";
-import { LocalApiError, localApi, vaultChannelName } from "../../client-http";
+import { LocalApiError, localApi } from "../../client-http";
 import { ConfirmDialog } from "../../confirm-dialog";
+import { useVault, useVaultActivity } from "../../vault-session";
+import { UnlockVaultLink } from "../../vault-controls";
 import { EditConflict } from "./edit-conflict";
 
 type Fields = Record<string, unknown>;
@@ -92,6 +94,7 @@ function ProfileCard({ profile, write, readActual, reveal, clearReveal, notify }
   const [secretFor, setSecretFor] = useState<{ id: string; revision: number }>();
   const [confirmingDelete, setConfirmingDelete] = useState<number>();
   const [renaming, setRenaming] = useState<Pick<SetupProfile, "label" | "revision">>();
+  useVaultActivity(Boolean(editingItem || editingVariable || secretFor || renaming));
   const original = renaming ?? profile;
   const renameConflict = original.revision !== profile.revision;
   const latestItem = editingItem && editingItem !== "new" ? profile.items.find(item => item.id === editingItem.id) : undefined;
@@ -183,40 +186,44 @@ export function RepositorySetup({ repositoryId, profiles, unlocked }: {
   unlocked: boolean;
 }) {
   const router = useRouter();
+  const { status, generation: session } = useVault();
+  const confirmed = status?.unlocked;
+  useEffect(() => {
+    if (confirmed !== undefined && confirmed !== unlocked) router.refresh();
+  }, [confirmed, unlocked, router]);
+
+  if (!unlocked || !confirmed) return <>
+    <section className="panel" aria-labelledby="setup-heading">
+      <h2 id="setup-heading">Setup &amp; Environment</h2>
+      <p>Setup values are hidden while the vault is locked.</p>
+      <Alert><AlertDescription>
+        <p>Unlock the vault to view, change, or delete setup values.</p>
+        <UnlockVaultLink />
+      </AlertDescription></Alert>
+    </section>
+    {profiles.map(profile => <LockedProfile key={profile.id} profile={profile} />)}
+  </>;
+
+  return <UnlockedSetup key={session} repositoryId={repositoryId} profiles={profiles} />;
+}
+
+function UnlockedSetup({ repositoryId, profiles }: { repositoryId: string; profiles: SetupProfile[] }) {
+  const router = useRouter();
+  const [adding, setAdding] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState<{ message: string; locked?: boolean; deleted?: boolean }>();
   const [reveal, setReveal] = useState<Reveal>();
   const generation = useRef(0);
+  useVaultActivity(adding || Boolean(reveal));
 
   function clearReveal() { generation.current++; setReveal(undefined); }
 
   useEffect(() => {
-    const channel = new BroadcastChannel(vaultChannelName);
     const invalidate = () => { generation.current++; };
-    channel.onmessage = (event) => {
-      if (event.data === "locked") { invalidate(); setReveal(undefined); router.refresh(); }
-    };
     const hide = () => { if (document.hidden) { invalidate(); setReveal(undefined); } };
     document.addEventListener("visibilitychange", hide);
-    return () => { invalidate(); channel.close(); document.removeEventListener("visibilitychange", hide); };
-  }, [router]);
-
-  useEffect(() => {
-    let active = true;
-    let requested = false;
-    const check = async () => {
-      try {
-        const status = await localApi<{ unlocked: boolean }>("/api/vault");
-        if (active && !requested && status.unlocked !== unlocked) {
-          requested = true;
-          router.refresh();
-        }
-      } catch { /* the next check tries again */ }
-    };
-    void check();
-    const interval = window.setInterval(check, 3000);
-    return () => { active = false; window.clearInterval(interval); };
-  }, [router, unlocked]);
+    return () => { invalidate(); document.removeEventListener("visibilitychange", hide); };
+  }, []);
 
   useEffect(() => {
     if (!reveal) return;
@@ -278,25 +285,13 @@ export function RepositorySetup({ repositoryId, profiles, unlocked }: {
     }
   }
 
-  if (!unlocked) return <>
-    <section className="panel" aria-labelledby="setup-heading">
-      <h2 id="setup-heading">Setup &amp; Environment</h2>
-      <p>Setup values are hidden while the vault is locked.</p>
-      <Alert><AlertDescription>
-        <p>Unlock the vault to view, change, or delete setup values.</p>
-        <Link href="/vault">Unlock vault</Link>
-      </AlertDescription></Alert>
-    </section>
-    {profiles.map(profile => <LockedProfile key={profile.id} profile={profile} />)}
-  </>;
-
   return <>
     <section className="panel" aria-labelledby="setup-heading">
       <h2 id="setup-heading">Setup &amp; Environment</h2>
       <p>Values are hidden while the vault is locked. Commands are saved as text, and actual environment values stay encrypted in the <Link href="/vault">vault</Link>.</p>
-      <DraftForm className="flex items-end gap-2" initial={{ label: "" }} resetOnSave
+      <DraftForm className="flex items-end gap-2" initial={{ label: "" }} resetOnSave onSaved={() => setAdding(false)}
         save={fields => write({ action: "saveProfile", ...fields })}>
-        <label>New profile name <Input name="label" required maxLength={100} placeholder="Development" /></label>
+        <label>New profile name <Input name="label" onChange={event => setAdding(Boolean(event.target.value))} required maxLength={100} placeholder="Development" /></label>
         <Button type="submit">Add profile</Button>
       </DraftForm>
       {profiles.length === 0 && <p>No setup profiles yet.</p>}

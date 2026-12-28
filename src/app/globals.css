@@ -64,7 +64,7 @@
 }
 
 body { display: grid; grid-template-columns: 14rem minmax(0, 1fr); align-content: start; }
-.masthead { position: sticky; top: 0; height: 100dvh; background: var(--rail); color: var(--rail-text); padding: 1.4rem .85rem; }
+.masthead { position: sticky; z-index: 40; top: 0; height: 100dvh; overflow-y: auto; background: var(--rail); color: var(--rail-text); padding: 1.4rem .85rem; }
 .brand { display: flex; align-items: center; gap: .65rem; color: white; font-weight: 700; font-size: .94rem; line-height: 1.2; margin: 0 .45rem 2rem; }
 .brand-mark { display: grid; place-items: center; height: 2.25rem; width: 2.25rem; flex: none; border-radius: .65rem; background: #d7c6ff; color: var(--rail); }
 .workspace-nav { display: grid; gap: .35rem; }
@@ -73,6 +73,17 @@ body { display: grid; grid-template-columns: 14rem minmax(0, 1fr); align-content
 .workspace-nav a:hover { background: #ffffff12; }
 .workspace-nav a[aria-current] { background: #e3d6ff; color: var(--rail); }
 .masthead :focus-visible { outline-color: #e3d6ff; }
+.vault-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin: 1rem .45rem 0; padding-top: .75rem; border-top: 1px solid #ffffff36; font-size: .8rem; font-variant-numeric: tabular-nums; }
+.vault-controls button { border: 1px solid #ffffff66; border-radius: .45rem; padding: .35rem .65rem; font-weight: 600; }
+.vault-controls button:hover { background: #ffffff18; }
+.vault-warning { position: fixed; z-index: 40; bottom: 1rem; right: 1rem; max-width: min(23rem, 100vw - 2rem); padding: .9rem 1rem; border-radius: .65rem; background: #fff1c8; color: #482d09; border: 1px solid #d59a38; box-shadow: 0 4px 18px #24140020; font-size: .9rem; }
+.vault-warning strong { display: block; }
+.vault-warning button { float: right; padding: .4rem; border: 0; }
+.vault-warning button:hover { background: #482d0910; }
+.vault-warning button:focus-visible { outline-color: currentColor; }
+@media (width > 54rem) and (height >= 40rem) {
+  .vault-warning { position: static; order: 1; flex-basis: 100%; margin-top: .35rem; padding: .7rem; font-size: .85rem; }
+}
 .frame { width: min(100%, 83rem); margin-inline: auto; }
 .workspace { min-width: 0; padding: clamp(1.5rem, 4vw, 3.75rem); overflow-wrap: anywhere; }
 .workspace:focus { outline-offset: -3px; }
@@ -154,6 +165,7 @@ label { font-size: .9rem; font-weight: 550; }
   body { display: block; }
   .masthead { position: static; height: auto; padding: .8rem 1rem .65rem; }
   .brand { margin: 0 0 .65rem; }
+  .vault-controls { margin: .55rem 0 0; padding-top: .5rem; }
   .workspace-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .workspace-nav a { justify-content: center; padding-inline: .35rem; }
 }

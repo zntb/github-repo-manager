@@ -56,7 +56,15 @@ npm start
 
 Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Both commands bind to `127.0.0.1`. Set `PORT` in your shell before starting to choose another port, then open the same loopback address with that port.
 
-The app validates the loopback Host and requires the same origin for state-changing endpoints. The vault session cookie is HTTP-only, host-only, and SameSite=Strict. It uses local HTTP, so the cookie omits the Secure flag. An unlock session expires after 10 minutes idle or 30 minutes from issuance. Explicit lock and server restart close unlock sessions.
+The app validates the loopback Host and requires the same origin for state-changing endpoints. The vault session cookie is HTTP-only, host-only, and SameSite=Strict. It uses local HTTP, so the cookie omits the Secure flag.
+
+## Before the vault locks
+
+Navigation shows whether the vault is locked and how much time remains. The server locks an idle session after **10 minutes** and ends every session within **30 minutes** of unlocking. Checking the countdown, typing and watching sync progress do not extend the session. Choose **Lock now** to close all unlock sessions immediately. Restarting the server also closes them.
+
+During the final minute, a tab with a protected edit, a revealed value or a running sync shows one warning. Save setup drafts before time runs out. Dismissing the warning leaves the deadline unchanged. Locking hides setup values, closes those editors and clears secret inputs across tabs.
+
+Choose **Unlock** in navigation or **Unlock vault** in the locked setup view or paused bulk run. Enter your passphrase to stay on the same page with the same filters. Saved actual values remain masked. Re-enter any unsaved secrets and choose **Resume bulk sync** when you’re ready to continue pending work.
 
 ## Connect and import
 
@@ -186,7 +194,7 @@ Start the app with `REPO_MANAGER_DB_PATH` set to the restored file. Open the cat
 
 **Setup & Environment** needs an unlocked vault. While the vault is locked, the page shows the profile names, item names, and variable names with the values hidden. The page offers no view, edit, or delete action for a value, and the local API refuses every setup change with `423`. Unlock the vault to work with commands, runtime versions, and environment variables.
 
-An unlock session that expires also hides the values. The open page checks the vault state every few seconds and reloads the locked view, so a page load is not needed. Commands and example values stay as plain text in the local catalogue, so keep the catalogue file private. Actual environment values stay encrypted in the vault.
+Each tab checks the vault state every few seconds and hides the values at the [last known deadline](#before-the-vault-locks) even if the server stops responding. Commands and example values stay as plain text in the local catalogue, so keep the catalogue file private. Actual environment values stay encrypted in the vault.
 
 ## Editing and unsaved changes
 

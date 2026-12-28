@@ -5,6 +5,7 @@ import { GitBranch } from 'lucide-react';
 import { KeyboardShortcuts } from './keyboard-shortcuts';
 import { LeaveGuard } from './leave-guard';
 import { Navigation } from './navigation';
+import { VaultProvider } from './vault-session';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -21,18 +22,20 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <a className='skip-link' href='#main-content'>
           Skip to content
         </a>
-        <header className='masthead'>
-          <Link href='/' className='brand'>
-            <span className='brand-mark'>
-              <GitBranch aria-hidden='true' size={20} />
-            </span>
-            Repository Manager
-          </Link>
-          <Navigation />
-        </header>
-        <main className='frame workspace' id='main-content' tabIndex={-1}>
-          {children}
-        </main>
+        <VaultProvider>
+          <header className='masthead'>
+            <Link href='/' className='brand'>
+              <span className='brand-mark'>
+                <GitBranch aria-hidden='true' size={20} />
+              </span>
+              Repository Manager
+            </Link>
+            <Navigation />
+          </header>
+          <main className='frame workspace' id='main-content' tabIndex={-1}>
+            {children}
+          </main>
+        </VaultProvider>
         <KeyboardShortcuts />
         <LeaveGuard />
       </body>

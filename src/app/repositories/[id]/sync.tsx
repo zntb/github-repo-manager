@@ -9,6 +9,7 @@ import { syncLabels, type SyncOutcome } from "@/lib/sync";
 import { LocalApiError, localApi } from "../../client-http";
 import { PostForm } from "../../post-form";
 import { SyncRecovery } from "../../sync-recovery";
+import { useVaultActivity } from "../../vault-session";
 import { SyncAccounts, type SyncAccount } from "../../sync-accounts";
 
 const outcomeTitles: Record<SyncOutcome["status"], string> = {
@@ -27,6 +28,7 @@ export function SyncRepository({ repositoryId, accounts, latest }: {
   const enabled = accounts.length > 0;
   const [accountIds, setAccountIds] = useState<string[]>();
   const [pending, setPending] = useState(false);
+  useVaultActivity(pending, "sync");
   const [error, setError] = useState<{ message: string; locked: boolean }>();
   const [result, setResult] = useState<SyncOutcome>();
   const status = (result ?? latest)?.status;

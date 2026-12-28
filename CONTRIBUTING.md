@@ -26,6 +26,12 @@ Resolve each selected backup by its managed ID in [backup management](src/server
 
 Use the [backup tests](tests/backup.test.ts) and [Recovery browser tests](e2e/backup.spec.ts) to check missing and corrupt files, expired selections, earlier schemas, and passphrase changes. A rehearsal must leave the active catalogue, backup file, and vault sessions unchanged.
 
+### Changes to vault sessions
+
+Keep idle and absolute expiry in [VaultSessions](src/server/vault/sessions.ts). The [status endpoint](src/app/api/vault/route.ts) reads the session without touching it. The [shared client](src/app/vault-session.tsx) uses server time and expiry to schedule local masking. A tab that reaches its deadline may have missed activity in another tab. Only an explicit lock should send a lock request.
+
+Register protected work with `useVaultActivity`. Cross-tab messages only invalidate local state. Keep credentials and session identifiers out of messages and browser storage. Check [session limits](tests/vault.test.ts), [two-tab expiry](e2e/vault.spec.ts) and [bulk pause and resume](e2e/bulk-sync.spec.ts) after changes.
+
 ### Changes to notes and setup
 
 Send the revision that the editor opened with each update or delete. In the same immediate SQLite transaction, check it with [`checkRevision`](src/server/repository-local.ts), apply the write, and advance the affected revisions. A change to a variable’s actual value advances the variable revision. Changes to child records also advance the parent revision so that an earlier deletion request cannot remove new work.

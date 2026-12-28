@@ -1,3 +1,4 @@
+import { UnlockVaultLink } from "./vault-controls";
 import Link from "next/link";
 import { isAmbiguousAccess, type SyncFailure } from "@/lib/sync";
 import { LocalTime } from "./local-time";
@@ -19,7 +20,7 @@ export function SyncRecovery({ failure, repositoryId, overview = false, bulk = f
   }
   switch (failure.failureCode) {
     case "vault-locked":
-      return <Link href="/vault">Unlock vault</Link>;
+      return <UnlockVaultLink />;
     case "auth":
     case "permission":
       return <Link href="/connections">Check connection</Link>;

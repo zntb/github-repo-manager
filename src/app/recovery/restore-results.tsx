@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SecretInput } from "../vault-controls";
 import { restoreSteps, type RestoreReport } from "@/lib/backup";
 import { PostForm } from "../post-form";
 
@@ -50,7 +50,7 @@ export function RestoreResults({ report, busy, check }: {
         check(passphrase);
       }}>
         <label>Backup passphrase (optional)
-          <Input name="passphrase" type="password" required autoComplete="off" />
+          <SecretInput name="passphrase" required />
         </label>
         <p className="text-sm text-muted-foreground">Use the passphrase from the backup date. This checks a fresh copy without opening a vault session.</p>
         <Button type="submit" variant="outline">{busy ? "Checking…" : "Check backup vault"}</Button>

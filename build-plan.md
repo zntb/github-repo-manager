@@ -222,3 +222,13 @@ On 2026-12-28, [recommendation 6](recommendations.md) added [Check access and a 
 The [upgrade test](tests/release.test.ts) verified that the original vault key can still read a saved token. [Credential tests](tests/credentials.test.ts) covered stale checks, changed links, rate limits and clearing the decrypted token buffer. [Browser tests](e2e/credential-management.spec.ts) confirmed that a denied file read leaves the successful listing visible, both local notes survive disconnection, and keyboard focus moves to the next credential or heading. At a 375-pixel viewport, importing a repository invalidated the open confirmation and the new preview showed the updated count.
 
 Windows checks passed for TypeScript, ESLint, 100 Vitest tests, the production build, startup smoke and 53 Playwright tests (51 Chromium, one Firefox smoke, one WebKit smoke). The dependency audit found zero vulnerabilities. Linux was not run locally. GitHub tests used fixtures because an authorized live token and test repository were unavailable.
+
+## Vault expiry warnings
+
+On 2026-12-28, [recommendation 7](recommendations.md) added a [vault countdown, Lock now and in-place unlock](README.md#before-the-vault-locks). Each tab with a protected edit or running sync gives one dismissible warning in the last minute. The status endpoint supplies the server time and expiry. The server still enforces the 10-minute idle and 30-minute absolute limits.
+
+[Session tests](tests/vault.test.ts) verified that polling leaves the deadline unchanged. [Browser tests](e2e/vault.spec.ts) opened two tabs through expiry, unlocked on the same repository and checked that secret fields stayed empty. A delayed reveal could not restore a value after locking. A tab with failed status requests cleared the entered token at its last known deadline without ending the server session. The [bulk sync test](e2e/bulk-sync.spec.ts) resumed the same run after unlocking on the report.
+
+At 375 and 1150 pixels wide, the warning was readable and dismissible. The desktop warning fits below the lock control in the sidebar. A simulated lock failure displayed an error and a retry succeeded. Keyboard checks confirmed that opening the dialog focused the passphrase field and Escape returned focus to **Unlock**.
+
+Windows checks passed for TypeScript, ESLint, 101 Vitest tests, the production build, startup smoke and 56 Playwright tests (54 Chromium, one Firefox smoke, one WebKit smoke). The dependency audit found zero vulnerabilities. Linux was not run locally. GitHub tests used fixtures because an authorized live token and test repository were unavailable.

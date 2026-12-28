@@ -463,13 +463,17 @@ test("pauses on vault expiry and cancels pending work at the next repository bou
   await fixtureImport(page.request, app.origin, alpha);
   await fixtureImport(page.request, app.origin, alpha, "alpha/extra", "node-extra");
   await fixtureImport(page.request, app.origin, alpha, "alpha/hidden", "node-hidden");
-  await githubState(app.path, { commitDelay: 2000, delayFor: "alpha/core" });
+  await githubState(app.path, { commitDelay: 4000, delayFor: "alpha/core" });
   await page.goto(app.origin);
   const panel = page.getByRole("region", { name: "Bulk sync" });
   await panel.getByRole("button", { name: "Sync all linked repositories" }).click();
   await expect(panel.getByRole("status")).toContainText("Processing alpha/core.");
   await expect(panel.getByText(/^\d+ remaining/)).toBeVisible();
-  await app.advance(10 * 60_000 + 1000);
+  await app.advance(9 * 60_000 + 1000);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  const status = page.getByRole("group", { name: "Vault status" });
+  await expect(status.getByRole("alert")).toContainText("resume a paused bulk sync");
+  await app.advance(60_000);
   await expect(panel.getByRole("status")).toContainText("Bulk sync paused.");
   await expect(panel.getByRole("link", { name: "Unlock vault" })).toBeVisible();
   const state = async () => (await page.request.get(`${app.origin}/api/sync`)).json() as Promise<BulkState>;
@@ -478,7 +482,15 @@ test("pauses on vault expiry and cancels pending work at the next repository bou
   expect(paused.run!.processed).toBeLessThan(3);
 
   await githubState(app.path, { commitDelay: 2500 });
-  await fixturePost(page.request, app.origin, "/api/vault", { action: "unlock", passphrase: fixturePassphrase });
+  await expect(status).toContainText("Locked");
+  const pausedUrl = page.url();
+  await panel.getByRole("link", { name: "Unlock vault" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Unlock vault" });
+  await dialog.getByLabel("Passphrase").fill(fixturePassphrase);
+  await dialog.getByRole("button", { name: "Unlock vault" }).click();
+  await expect(status).toContainText("Unlocked");
+  await expect(page).toHaveURL(pausedUrl);
+  expect((await state()).run).toMatchObject({ id: paused.run!.id, status: "paused" });
   await panel.getByRole("button", { name: "Resume bulk sync" }).click();
   await expect(panel.getByRole("status")).toContainText("Processing alpha/");
   await panel.getByRole("button", { name: "Cancel bulk sync" }).click();
