@@ -1,14 +1,14 @@
 # GitHub Repository Manager improvements
 
-The initial review covered commit `eae1bdf`. Items 1–8 are complete. Items 9–10 are proposals with acceptance checks.
+The initial review covered commit `eae1bdf`. Items 1–9 are complete. Item 10 remains open.
 
-**Next priority — offer a private diagnostic summary.** Let people review a limited set of troubleshooting details before copying them.
+**Next priority — add a privacy preview for catalogue exports.** Show how many private repositories are included and let people exclude private entries or personal tags before downloading.
 
 | Suggested order | Improvements | User benefit |
 | --- | --- | --- |
 | Complete | 1–8 | Protect local work, rehearse recovery, clarify sync results, check credential access, warn before locking and prevent duplicate saves |
-| First | 9 | Review diagnostic details before sharing |
-| Then | 10 | Preview private data in catalogue exports |
+| Complete | 9 | Review diagnostic details before sharing |
+| Next | 10 | Preview private data in catalogue exports |
 
 ## Protect local work
 
@@ -80,11 +80,13 @@ After a lost response, the [client](src/app/save-operation.tsx) checks the ID wi
 
 **Verified** — [Browser tests](e2e/save-operations.spec.ts) dropped successful responses for both notes and credentials. Each replay left one record, and a second deliberate submission created a separate record. [Unit tests](tests/save-operations.test.ts) covered rollback, removal, delayed requests and the retention limit.
 
-### 9. Offer a private diagnostic summary
+### 9. Offer a private diagnostic summary ✅
 
-Extend [Health](src/app/api/health/route.ts) with a local **Copy diagnostic summary** preview in Recovery. Allow only the app version, platform, migration status, backup age, recent error codes, and aggregate counts. Exclude raw messages, paths, account and repository names, request bodies, tokens, cookies, notes, and environment values. Follow the [security policy](SECURITY.md) and [OWASP logging guidance](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html#data-to-exclude).
+[Recovery](README.md#private-diagnostic-summary) previews a local summary of the app version, platform, migration status, backup age, recent error codes and aggregate counts. **Copy diagnostic summary** copies the reviewed text without sending a report.
 
-**Acceptance check** — Seed recognizable synthetic values in every excluded field. None appears in the preview or copied text. Copying requires an explicit action and sends no report.
+The [diagnostic view of Health](src/app/api/health/route.ts) uses [approved fields and fixed codes](src/server/db/diagnostics.ts) in line with the [security policy](SECURITY.md) and [OWASP logging guidance](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html#data-to-exclude).
+
+**Verified** — [Browser tests](e2e/diagnostics.spec.ts) checked that synthetic messages, paths, names, request data, tokens, cookies, notes and environment values stayed out of the response, preview and clipboard. The [unit tests](tests/diagnostics.test.ts) covered unavailable backups, invalid codes, migration history and startup errors.
 
 ### 10. Add a privacy preview for catalogue exports
 

@@ -34,6 +34,11 @@ for (const alternate of [false, true]) {
     const health = await page.request.get(`${app.origin}/api/health`);
     expect(health.status()).toBe(503);
     expect(await health.json()).toMatchObject({ database: { status: "error", detail: "Catalogue update paused" } });
+    await page.getByRole("button", { name: "Preview diagnostic summary" }).click();
+    const preview = page.getByLabel("Diagnostic preview");
+    await expect(preview).toHaveValue(/Migrations +Paused/);
+    expect(await preview.inputValue()).toContain("backup-failed");
+    expect(await preview.inputValue()).not.toContain(app.path);
     expect(verifyBackup(app.path)).toBe(15);
     const retry = page.getByRole("button", { name: "Retry backup" });
     if (alternate) {

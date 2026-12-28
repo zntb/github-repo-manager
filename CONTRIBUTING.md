@@ -26,6 +26,12 @@ Resolve each selected backup by its managed ID in [backup management](src/server
 
 Use the [backup tests](tests/backup.test.ts) and [Recovery browser tests](e2e/backup.spec.ts) to check missing and corrupt files, expired selections, earlier schemas, and passphrase changes. A rehearsal must leave the active catalogue, backup file, and vault sessions unchanged.
 
+### Changes to diagnostics
+
+Build the [diagnostic summary](src/server/db/diagnostics.ts) from explicitly approved fields. Use aggregate queries and fixed codes. Keep raw health responses, exception messages and backup paths out of the preview. Follow the [security policy](SECURITY.md) and [OWASP guidance on excluding sensitive data](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html#data-to-exclude).
+
+Use the [unit tests](tests/diagnostics.test.ts) for migration history, backup selection and code filtering. The [browser checks](e2e/diagnostics.spec.ts) seed private markers and compare the local response, preview and clipboard text. Keep copying an explicit action that makes no network request.
+
 ### Changes to vault sessions
 
 Keep idle and absolute expiry in [VaultSessions](src/server/vault/sessions.ts). The [status endpoint](src/app/api/vault/route.ts) reads the session without touching it. The [shared client](src/app/vault-session.tsx) uses server time and expiry to schedule local masking. A tab that reaches its deadline may have missed activity in another tab. Only an explicit lock should send a lock request.

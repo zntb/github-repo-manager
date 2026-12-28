@@ -10,4 +10,6 @@ Email `zntbdev@proton.me` to report a suspected vulnerability. Use a private rep
 
 Include the affected version or commit, operating system, the conditions under which the issue occurs, and its impact. Use synthetic data for any supporting material. Leave out real GitHub tokens, vault passphrases, session cookies, environment values, private repository identifiers, and SQLite catalogues or backups.
 
+If you include a [diagnostic summary](README.md#private-diagnostic-summary), review the preview first. Omit counts you consider sensitive. Avoid screenshots of Recovery because the surrounding page includes local file paths. Copying the summary does not submit a report.
+
 The maintainer will review the report, follow up if more information is needed, and coordinate disclosure with you when a fix or mitigation is available. If a GitHub token may have been exposed, revoke it through GitHub.

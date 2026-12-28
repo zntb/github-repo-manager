@@ -309,6 +309,18 @@ Apply the filters you want, open **Saved views**, and choose **Save current view
 
 The response is `200` while `status` is `ok`, and `503` when the catalogue could not be opened or failed the startup check. `database.detail` then names the reason. While the database is unavailable, including during a paused upgrade, `vault.initialized` is `null` because the vault cannot be checked. The body holds no file path, token, or setup value, and the response is not cached. Like the other routes, it answers only on the app's loopback address. `e2e/health.spec.ts` covers the fresh, unlocked, and locked states.
 
+### Private diagnostic summary
+
+1. In **Recovery**, choose **Preview diagnostic summary**. The app builds the preview locally, even with the vault locked.
+2. Review the text and decide whether you want to share the counts. **Refresh preview** requests a new snapshot.
+3. Choose **Copy diagnostic summary** to copy exactly the displayed text. If clipboard access fails, the app selects the text for manual copying. You decide where to paste it. No report is sent.
+
+The summary includes the app version, platform, migration status, age of the newest available verified backup, error codes, and totals for repositories, accounts, credentials and notes. Backup age is measured from creation. Codes come from startup checks and known failures in the latest repository and bulk sync results from the past seven days.
+
+The local endpoint `GET /api/health?view=diagnostics` returns the preview as a single `summary` string. If the catalogue cannot open, the summary gives a short code and marks unavailable fields. Previewing a paused upgrade leaves it paused.
+
+The summary excludes paths, names, raw error messages, request bodies, tokens, cookies, note contents and environment values. Other parts of Recovery show local paths. Share only the text you reviewed and follow the [security policy](SECURITY.md) for private reports.
+
 ## Verification
 
 The [Release checks workflow](.github/workflows/release-checks.yml) runs a clean install and the same app checks on Windows and Ubuntu. Each job identifies its operating system and reports failures at the step that found them. The jobs also run `npm audit --audit-level=high`, so a high or critical advisory in the dependency tree fails the build. Run the same command after a dependency change. Chromium runs the whole browser suite. Firefox and WebKit run only `e2e/smoke.spec.ts`, a narrow check of the catalogue, a repository page, the vault page, and the health endpoint. Each job installs all three browsers. To run the checks locally, install them with `npx playwright install chromium firefox webkit`. On Linux, add `--with-deps` to install browser system dependencies too. [Playwright CI setup](https://playwright.dev/docs/ci)

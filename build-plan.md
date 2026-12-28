@@ -240,3 +240,11 @@ On 2026-12-28, [recommendation 8](recommendations.md) added [save checks for new
 [Browser tests](e2e/save-operations.spec.ts) dropped responses after successful inserts, retried the same requests, submitted identical data with different IDs and checked recovery after a reload. Concurrent credential requests stored one encrypted record. A failed operation insert rolled back the account, credential and token. [Unit tests](tests/save-operations.test.ts) covered removal, delayed writes, invalid IDs and pruning.
 
 Windows checks passed for TypeScript, ESLint, 104 Vitest tests, the production build, startup smoke and 60 Playwright tests (58 Chromium, one Firefox smoke, one WebKit smoke). The dependency audit found zero vulnerabilities. Linux was not run locally. GitHub tests used fixtures because an authorized live token and test repository were unavailable.
+
+## Private diagnostic summary
+
+On 2026-12-28, [recommendation 9](recommendations.md) added a [diagnostic preview](README.md#private-diagnostic-summary) to Recovery. The diagnostic view of Health builds the text from approved fields. It includes known codes from the last seven days of repository and bulk sync results and the age of the newest available verified backup. No migration was needed.
+
+[Unit tests](tests/diagnostics.test.ts) covered code filtering, migration history, startup failures and backup age. [Browser tests](e2e/diagnostics.spec.ts) compared the local response, read-only preview and intercepted clipboard write with synthetic private data present. At 375 pixels wide, keyboard navigation reached Copy from the preview. Changing the catalogue before copying left the text unchanged. Clipboard denial selected the preview for manual copying. [Upgrade tests](e2e/backup.spec.ts) confirmed the preview kept a paused migration on hold.
+
+Windows checks passed for TypeScript, ESLint, 107 Vitest tests, the production build, startup smoke and 62 Playwright tests (60 Chromium, one Firefox smoke, one WebKit smoke). The dependency audit found zero vulnerabilities. Linux was not run locally. GitHub tests used fixtures because an authorized live token and test repository were unavailable.

@@ -1,5 +1,6 @@
 import packageInfo from "../../../../package.json";
 import { openPageDatabase } from "@/server/db";
+import { diagnosticSummary } from "@/server/db/diagnostics";
 import { catalogueCheck } from "@/server/db/health";
 import { json, localRoute } from "@/server/http";
 import { vaultEnvelope } from "@/server/vault";
@@ -17,6 +18,9 @@ function databaseHealth(): { status: "ok" | "degraded" | "error"; detail?: strin
 }
 
 export const GET = localRoute((request) => {
+  if (request.nextUrl.searchParams.get("view") === "diagnostics") {
+    return json({ summary: diagnosticSummary() });
+  }
   const database = databaseHealth();
   const vault = {
     initialized: database.status === "error" ? null : Boolean(vaultEnvelope()),
