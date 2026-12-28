@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { DraftForm } from "../../draft-form";
+import { useCatalogueReturnHref } from "../../repository-link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Note } from "@/lib/notes";
@@ -81,6 +82,7 @@ export function RepositoryNotes({ repositoryId, notes }: { repositoryId: string;
 
 export function RemoveRepository({ repositoryId, fullName, revision }: { repositoryId: string; fullName: string; revision: number }) {
   const router = useRouter();
+  const returnHref = useCatalogueReturnHref();
   const [confirm, setConfirm] = useState<number>();
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
@@ -90,7 +92,7 @@ export function RemoveRepository({ repositoryId, fullName, revision }: { reposit
     setMessage("");
     try {
       await localApi("/api/repositories", { action: "remove", repositoryId, confirm: fullName, revision: confirm });
-      router.replace("/");
+      router.replace(returnHref);
       router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "The repository could not be removed.");

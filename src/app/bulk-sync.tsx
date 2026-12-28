@@ -13,6 +13,7 @@ import { LocalApiError, localApi } from "./client-http";
 import { PostForm } from "./post-form";
 import { ConfirmDialog } from "./confirm-dialog";
 import { SyncRecovery } from "./sync-recovery";
+import { RepositoryLink } from "./repository-link";
 import { LocalTime } from "./local-time";
 import { SyncAccounts } from "./sync-accounts";
 import { Pagination } from "./pagination";
@@ -207,7 +208,7 @@ export function BulkSync({ accounts, filteredAccountId, initial, visibleRetries,
         {run.unavailable.length > 0 && <>
           <p>GitHub could not find the following repositories with any linked credential. They may have been deleted, moved, or made private. Check access before removing local data.</p>
           {run.unavailable.map(repo => <div key={repo.repositoryId} className="inline-actions my-2">
-            <Link href={`/repositories/${encodeURIComponent(repo.repositoryId)}#repository-credentials`}>{repo.fullName}</Link>
+            <RepositoryLink bulk id={repo.repositoryId} anchor="repository-credentials">{repo.fullName}</RepositoryLink>
             {repo.fork && <span>Fork</span>}
             <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => setRemoving(repo)}>
               Remove from catalogue
@@ -361,11 +362,11 @@ export function BulkSync({ accounts, filteredAccountId, initial, visibleRetries,
         {!summary.length && <p className="mt-3 text-sm">No repository results yet.</p>}
         <ul className="record-list">
           {summary.map(result => <li key={result.repositoryId}>
-            <Link href={`/repositories/${encodeURIComponent(result.repositoryId)}`}>{result.fullName}</Link>
+            <RepositoryLink bulk id={result.repositoryId}>{result.fullName}</RepositoryLink>
             <strong>{syncLabels[result.status]}</strong><span>{result.message}</span>
             {report.latest && <span>Attempted <LocalTime value={result.attemptedAt} /></span>}
             {result.status !== "complete" && result.linked &&
-              <SyncRecovery failure={result} repositoryId={result.repositoryId} />}
+              <SyncRecovery bulk failure={result} repositoryId={result.repositoryId} />}
           </li>)}
         </ul>
         <Pagination window={report} label="Bulk sync result pages" href={page => `${catalogueHref(query, cataloguePage, page, latest)}#bulk-heading`} />

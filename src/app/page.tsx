@@ -12,6 +12,7 @@ import { openPageDatabase } from "@/server/db";
 import { syncAccounts } from "@/server/github/sync-selection";
 import { bulkState } from "@/server/github/bulk";
 import { BulkSync } from "./bulk-sync";
+import { RepositoryLink } from "./repository-link";
 import { SyncRecovery } from "./sync-recovery";
 import { RelativeTime } from "./relative-time";
 import { FavoriteToggle } from "./favorite-toggle";
@@ -38,7 +39,7 @@ function RepositoryList({ entries }: { entries: CatalogueEntry[] }) {
             <th scope="row" role="rowheader">
               <div className="flex items-center gap-1">
                 <FavoriteToggle id={entry.id} name={entry.fullName} favorite={entry.favorite} />
-                <Link href={`/repositories/${encodeURIComponent(entry.id)}`}>{entry.fullName}</Link>
+                <RepositoryLink id={entry.id}>{entry.fullName}</RepositoryLink>
                 {entry.archived && <Badge variant="outline">Archived</Badge>}
               </div>
               {entry.fork && <div className="table-tags">

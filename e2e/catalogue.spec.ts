@@ -61,6 +61,32 @@ test("filters and sorts locally with GitHub unavailable and opens a labelled ove
   await expect(page.getByText("Local only")).toBeVisible();
 });
 
+test("returns to the same catalogue search after switching sections and reloading", async ({ app, page }) => {
+  await page.goto(app.origin);
+  seedRepository(app.path, { id: "matching", owner: "zntb", name: "matching" });
+  seedRepository(app.path, { id: "other", name: "other" });
+  const url = `${app.origin}/?search=&account=&owner=zntb&visibility=&stack=&sync=&access=&freshness=&sort=created&direction=desc`;
+  await page.goto(url);
+  await page.getByRole("link", { name: "zntb/matching" }).click();
+  const back = page.getByRole("link", { name: "Back to catalogue" });
+  await expect(back).toHaveAttribute("href", url.slice(app.origin.length));
+  for (const name of ["Stack", "Setup & Environment", "Notes"]) {
+    const section = page.getByRole("navigation", { name: "Repository sections" }).getByRole("link", { name });
+    await section.click();
+    await expect(section).toHaveAttribute("aria-current", "page");
+  }
+  await page.reload();
+  await back.press("Enter");
+  await expect(page).toHaveURL(url);
+  await expect(page.getByRole("combobox", { name: "Owner", exact: true })).toHaveValue("zntb");
+  await expect(page.getByLabel("Sort by")).toHaveValue("created");
+  await expect(page.getByLabel("Direction")).toHaveValue("desc");
+  await expect(page.getByRole("rowheader")).toHaveText(["zntb/matching"]);
+
+  await page.goto(`${app.origin}/repositories/other?section=notes&returnTo=https://example.com`);
+  await expect(back).toHaveAttribute("href", "/");
+});
+
 test("finds a repository by words that only appear in its notes", async ({ app, page }) => {
   await page.goto(app.origin);
   seedRepository(app.path, { id: "noted", name: "noted" });
@@ -69,6 +95,10 @@ test("finds a repository by words that only appear in its notes", async ({ app, 
   await page.reload();
   await page.getByLabel("Search", { exact: true }).fill("banana");
   await page.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByRole("rowheader")).toHaveText(["alpha/noted"]);
+  await page.getByRole("link", { name: "alpha/noted" }).click();
+  await page.getByRole("link", { name: "Back to catalogue" }).click();
+  await expect(page.getByLabel("Search", { exact: true })).toHaveValue("banana");
   await expect(page.getByRole("rowheader")).toHaveText(["alpha/noted"]);
   await page.getByLabel("Search", { exact: true }).fill("missing");
   await page.getByRole("button", { name: "Apply" }).click();

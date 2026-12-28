@@ -53,13 +53,14 @@ test("saves bookmarkable views and retains offline favorites and tags through a 
   await githubState(app.path, {});
   await fixturePost(page.request, app.origin, "/api/vault", { action: "unlock", passphrase: fixturePassphrase });
   await fixtureImport(page.request, app.origin, work, "workspace/core-renamed", "node-core");
-  const repositoryId = decodeURIComponent(path.slice("/repositories/".length));
+  const repositoryPath = new URL(path, app.origin).pathname;
+  const repositoryId = decodeURIComponent(repositoryPath.slice("/repositories/".length));
   await fixturePost(page.request, app.origin, "/api/preferred-credential", { repositoryId, credentialId: work });
   const synced = await fixturePost<{ status: string }>(page.request, app.origin, "/api/sync", { repositoryId });
   expect(synced.status).toBe("complete");
   await page.goto(`${app.origin}${bookmark}`);
   const renamed = catalogue.getByRole("link", { name: "workspace/core-renamed" });
-  await expect(renamed).toHaveAttribute("href", path);
+  await expect(renamed).toHaveAttribute("href", `${repositoryPath}?tag=follow-up&favorites=true`);
   await expect(catalogue.getByRole("button", { name: "Favorite workspace/core-renamed" })).toHaveAttribute("aria-pressed", "true");
   await renamed.click();
   await expect(tags.getByRole("link", { name: "follow-up" })).toBeVisible();
@@ -136,4 +137,10 @@ test("paginates grouped catalogue rows and bulk results while keeping retries sc
   await reportPages.getByRole("link", { name: "Next" }).click();
   await expect(reportRows.first()).toContainText("alpha/repo-51");
   await expect(bulk.getByLabel("Result counts").locator("dd")).toHaveText(["118", "0", "0", "2", "0"]);
+  const pagedUrl = page.url();
+  await reportRows.first().getByRole("link", { name: "alpha/repo-51" }).click();
+  await page.getByRole("link", { name: "Back to catalogue" }).click();
+  await expect(page).toHaveURL(pagedUrl);
+  await expect(reportPages).toContainText("Page 2 of 3");
+  await expect(reportRows.first()).toContainText("alpha/repo-51");
 });

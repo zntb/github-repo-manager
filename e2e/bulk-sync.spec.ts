@@ -268,7 +268,7 @@ test("discovers all connected accounts from an empty catalogue and flags unavail
   const reviewHref = `${repositoryHref}#repository-credentials`;
   await expect(review).toHaveAttribute("href", reviewHref);
   await expect(bulk.getByRole("listitem").filter({ hasText: "alpha/extra" })
-    .getByRole("link", { name: "Review access" })).toHaveAttribute("href", reviewHref);
+    .getByRole("link", { name: "Review access" })).toHaveAttribute("href", `${repositoryHref}&from=bulk#repository-credentials`);
   await githubState(app.path, { offline: true });
   await review.press("Enter");
   await expect(page).toHaveURL(new URL(reviewHref, app.origin).href);
@@ -375,7 +375,7 @@ test("shows sync recovery actions and retries only visible incomplete repositori
   expect(limited).toMatchObject({ status: "deferred", failureCode: "rate-limit", retryAt: expect.any(Number) });
 
   await page.goto(`${app.origin}/?view=attention`);
-  await expect(table.getByRole("link", { name: "Review stack scan" })).toHaveAttribute("href", `${corePath}?section=stack`);
+  await expect(table.getByRole("link", { name: "Review stack scan" })).toHaveAttribute("href", `${corePath}?view=attention&section=stack`);
   await expect(table.getByRole("link", { name: "Check connection" })).toHaveAttribute("href", "/connections");
   await expect(table.getByText("Next eligible retry")).toBeVisible();
   await expect(table.getByText("The stack scan did not finish.")).toBeVisible();

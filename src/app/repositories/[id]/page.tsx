@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { BackToCatalogue, RepositoryLink } from "../../repository-link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { catalogueAccessLabels } from "@/lib/catalogue";
@@ -49,15 +49,16 @@ export default async function RepositoryPage({ params, searchParams }: {
 
   return (
     <>
+      <BackToCatalogue />
       <div className="page-heading">
         <h1>{repository.fullName}</h1>
         <a href={repository.webUrl} target="_blank" rel="noopener noreferrer">Open on GitHub</a>
       </div>
       <nav className="detail-nav" aria-label="Repository sections">
-        <Link href={`/repositories/${id}`} aria-current={section === "overview" ? "page" : undefined}>Overview</Link>
-        <Link href={`/repositories/${id}?section=stack`} aria-current={section === "stack" ? "page" : undefined}>Stack</Link>
-        <Link href={`/repositories/${id}?section=notes`} aria-current={section === "notes" ? "page" : undefined}>Notes</Link>
-        <Link href={`/repositories/${id}?section=setup`} aria-current={section === "setup" ? "page" : undefined}>Setup &amp; Environment</Link>
+        <RepositoryLink id={id} current={section === "overview"}>Overview</RepositoryLink>
+        <RepositoryLink id={id} section="stack" current={section === "stack"}>Stack</RepositoryLink>
+        <RepositoryLink id={id} section="notes" current={section === "notes"}>Notes</RepositoryLink>
+        <RepositoryLink id={id} section="setup" current={section === "setup"}>Setup &amp; Environment</RepositoryLink>
       </nav>
       {section === "notes" ? <RepositoryNotes repositoryId={id} notes={repositoryNotes(id)} /> :
       section === "stack" ? <RepositoryStack repositoryId={id} detected={detected} overrides={stacks?.overrides.get(id)}
