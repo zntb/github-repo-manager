@@ -248,3 +248,11 @@ On 2026-12-28, [recommendation 9](recommendations.md) added a [diagnostic previe
 [Unit tests](tests/diagnostics.test.ts) covered code filtering, migration history, startup failures and backup age. [Browser tests](e2e/diagnostics.spec.ts) compared the local response, read-only preview and intercepted clipboard write with synthetic private data present. At 375 pixels wide, keyboard navigation reached Copy from the preview. Changing the catalogue before copying left the text unchanged. Clipboard denial selected the preview for manual copying. [Upgrade tests](e2e/backup.spec.ts) confirmed the preview kept a paused migration on hold.
 
 Windows checks passed for TypeScript, ESLint, 107 Vitest tests, the production build, startup smoke and 62 Playwright tests (60 Chromium, one Firefox smoke, one WebKit smoke). The dependency audit found zero vulnerabilities. Linux was not run locally. GitHub tests used fixtures because an authorized live token and test repository were unavailable.
+
+## Catalogue export privacy
+
+On 2026-12-29, commit `8d8c868` completed [recommendation 10](recommendations.md). The [export preview](README.md#preview-a-catalogue-export) counts filtered matches across all pages. Both formats support public repositories only and removal of personal tags. The server checks the reviewed selection before creating the file. No migration was needed.
+
+[Browser tests](e2e/catalogue-export.spec.ts) opened page two of 53 matches and verified the downloaded CSV and JSON files for all four combinations of privacy settings. They covered two private repositories, one internal repository, a filtered-out owner and spreadsheet formula protection. At 360 pixels wide, keyboard checks covered an empty public selection, a stale preview, retry and focus after closing. [Unit tests](tests/catalogue-export.test.ts) covered changes that preserve counts and CSV headers with no rows.
+
+Windows checks passed for TypeScript, ESLint, 109 Vitest tests, the production build, startup smoke and 64 Playwright tests (62 Chromium, one Firefox smoke, one WebKit smoke). Separate Firefox and WebKit checks downloaded both formats with both restrictions enabled. The dependency audit found zero vulnerabilities. Linux was not run locally. GitHub tests used fixtures because an authorized live token and test repository were unavailable.
