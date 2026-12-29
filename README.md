@@ -289,9 +289,22 @@ Open a repository and choose **Back to catalogue** above its name to return to t
 
 Use **Compact rows** for a long catalogue. It cuts the cell padding and hides the secondary stack-tag, sync-cause, and last-attempt lines, so more repositories fit on one screen. The setting stays in the URL, so a saved view keeps it.
 
-Choose **Export CSV** on the catalogue to save the rows that match the current filters. The file holds repository names, owners, visibility, stacks, personal tags, sync state, and note counts. It never holds tokens or setup values. Use `/api/export?format=json` for the same fields as JSON.
-
 Apply the filters you want, open **Saved views**, and choose **Save current view** after entering a name. The saved link opens the same filters, sort, and grouping at the first page. Catalogue and bulk results each show up to 50 entries per page. **Retry visible incomplete syncs** uses the current catalogue page. Use [**Retry eligible now**](#read-bulk-results-and-retry) for incomplete bulk results across pages.
+
+### Preview a catalogue export
+
+Apply your filters, then choose **Export catalogue**. The preview counts matches across all pages and shows how many public, private and internal repositories the file will contain. By default, the export includes every match and its personal tags.
+
+![Export preview showing three matching repositories, two private, with personal tags excluded](docs/screenshots/catalogue-export.png)
+
+- **Public repositories only** removes private and internal repositories from the matches. If no rows remain, both download buttons are disabled.
+- **Exclude personal tags** removes the entire CSV column or JSON field. You can still use a personal tag to filter the catalogue.
+
+Review the counts, then choose **Download CSV** or **Download JSON**. If the matching repositories, names, visibility or personal tags changed since the preview, the app refreshes the selection. Review it again before downloading.
+
+Both formats include repository names, owners, visibility, stacks, favorites, GitHub access, sync status, dates and note counts. The files omit note titles and bodies, tokens and setup values. Review the file before sharing it, even when both options are selected.
+
+For direct downloads, use `GET /api/export?format=csv` or `GET /api/export?format=json` with the catalogue filters. For example, `/api/export?format=json&publicOnly=true&excludePersonalTags=true` applies both restrictions. Direct requests skip the dialog and both options default to `false`.
 
 ## Health check
 

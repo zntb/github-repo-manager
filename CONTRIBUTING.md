@@ -26,6 +26,12 @@ Resolve each selected backup by its managed ID in [backup management](src/server
 
 Use the [backup tests](tests/backup.test.ts) and [Recovery browser tests](e2e/backup.spec.ts) to check missing and corrupt files, expired selections, earlier schemas, and passphrase changes. A rehearsal must leave the active catalogue, backup file, and vault sessions unchanged.
 
+### Changes to catalogue exports
+
+Build the [preview](src/server/catalogue-export.ts) from every filtered match before pagination. Keep repository details on the server and send only counts and a selection version to the [dialog](src/app/catalogue-export.tsx). The [download route](src/app/api/export/route.ts) checks that version and applies the same privacy choices to both formats. Keep `publicOnly` separate from the catalogue visibility filter so it can only narrow the result.
+
+Use the [export tests](tests/catalogue-export.test.ts) to check the field list, empty CSV headers and formula protection. The [browser checks](e2e/catalogue-export.spec.ts) compare downloaded files with the preview across two pages, including internal repositories and a changed selection.
+
 ### Changes to diagnostics
 
 Build the [diagnostic summary](src/server/db/diagnostics.ts) from explicitly approved fields. Use aggregate queries and fixed codes. Keep raw health responses, exception messages and backup paths out of the preview. Follow the [security policy](SECURITY.md) and [OWASP guidance on excluding sensitive data](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html#data-to-exclude).

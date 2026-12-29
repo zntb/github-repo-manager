@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { count } from "drizzle-orm";
 import { catalogueAccessLabels, catalogueSyncLabels, type CatalogueEntry } from "../lib/catalogue";
 import type { AppDatabase } from "./db";
@@ -10,7 +11,7 @@ export interface CatalogueExportRow {
   visibility: string;
   primaryStack: string;
   stacks: string;
-  personalTags: string;
+  personalTags?: string;
   favorite: string;
   githubAccess: string;
   syncStatus: string;
@@ -38,19 +39,32 @@ const columns: Array<[keyof CatalogueExportRow, string]> = [
   ["notes", "Notes"],
 ];
 
+export function catalogueExportPreview(entries: CatalogueEntry[]) {
+  const selection = entries.map(({ id, fullName, visibility, personalTags }) => [id, fullName, visibility, personalTags]);
+  return {
+    total: entries.length,
+    publicCount: entries.filter(entry => entry.visibility === "public").length,
+    privateCount: entries.filter(entry => entry.visibility === "private").length,
+    internalCount: entries.filter(entry => entry.visibility === "internal").length,
+    version: createHash("sha256").update(JSON.stringify(selection)).digest("hex"),
+  };
+}
+
 export function catalogueNoteCounts(db: AppDatabase) {
   const rows = db.select({ repositoryId: notes.repositoryId, total: count() }).from(notes).groupBy(notes.repositoryId).all();
   return new Map(rows.map(row => [row.repositoryId, row.total]));
 }
 
-export function catalogueExportRows(entries: CatalogueEntry[], noteCounts: Map<string, number>): CatalogueExportRow[] {
-  return entries.map(entry => ({
+export function catalogueExportRows(entries: CatalogueEntry[], noteCounts: Map<string, number>,
+  { publicOnly = false, excludePersonalTags = false } = {}): CatalogueExportRow[] {
+  const selected = publicOnly ? entries.filter(entry => entry.visibility === "public") : entries;
+  return selected.map(entry => ({
     fullName: entry.fullName,
     owner: entry.owner,
     visibility: entry.visibility,
     primaryStack: entry.primary,
     stacks: entry.tags.join(", "),
-    personalTags: entry.personalTags.join(", "),
+    ...(!excludePersonalTags && { personalTags: entry.personalTags.join(", ") }),
     favorite: entry.favorite ? "yes" : "no",
     githubAccess: catalogueAccessLabels[entry.access],
     syncStatus: catalogueSyncLabels[entry.syncStatus],
@@ -68,8 +82,9 @@ export function csvCell(value: string) {
   return /[",\r\n]/.test(safe) ? `"${safe.replaceAll("\"", "\"\"")}"` : safe;
 }
 
-export function catalogueCsv(rows: CatalogueExportRow[]) {
-  const header = columns.map(([, label]) => csvCell(label)).join(",");
-  const lines = rows.map(row => columns.map(([key]) => csvCell(row[key])).join(","));
+export function catalogueCsv(rows: CatalogueExportRow[], { excludePersonalTags = false } = {}) {
+  const included = columns.filter(([key]) => !excludePersonalTags || key !== "personalTags");
+  const header = included.map(([, label]) => csvCell(label)).join(",");
+  const lines = rows.map(row => included.map(([key]) => csvCell(row[key] ?? "")).join(","));
   return `${[header, ...lines].join("\r\n")}\r\n`;
 }

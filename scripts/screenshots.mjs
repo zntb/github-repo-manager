@@ -88,10 +88,17 @@ try {
     { name: "recovery", path: "/recovery" },
   ];
   for (const shot of shots) {
+    if (process.argv.length > 2 && !process.argv.slice(2).includes(shot.name)) continue;
     await page.goto(`${server.origin}${shot.path}`);
     await page.waitForLoadState("networkidle");
     await page.screenshot({ path: join(output, `${shot.name}.png`), fullPage: true });
     console.log(`Wrote docs/screenshots/${shot.name}.png`);
+    if (shot.name === "catalogue") {
+      await page.getByRole("button", { name: "Export catalogue" }).click();
+      await page.getByLabel("Exclude personal tags").check();
+      await page.getByRole("dialog").screenshot({ path: join(output, "catalogue-export.png") });
+      console.log("Wrote docs/screenshots/catalogue-export.png");
+    }
   }
 } finally {
   await browser.close();

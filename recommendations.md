@@ -1,14 +1,12 @@
 # GitHub Repository Manager improvements
 
-The initial review covered commit `eae1bdf`. Items 1–9 are complete. Item 10 remains open.
+The initial review covered commit `eae1bdf`. All ten recommendations are complete.
 
-**Next priority — add a privacy preview for catalogue exports.** Show how many private repositories are included and let people exclude private entries or personal tags before downloading.
-
-| Suggested order | Improvements | User benefit |
+| Status | Improvements | User benefit |
 | --- | --- | --- |
 | Complete | 1–8 | Protect local work, rehearse recovery, clarify sync results, check credential access, warn before locking and prevent duplicate saves |
 | Complete | 9 | Review diagnostic details before sharing |
-| Next | 10 | Preview private data in catalogue exports |
+| Complete | 10 | Review private data and choose what to include in catalogue downloads |
 
 ## Protect local work
 
@@ -88,8 +86,8 @@ The [diagnostic view of Health](src/app/api/health/route.ts) uses [approved fiel
 
 **Verified** — [Browser tests](e2e/diagnostics.spec.ts) checked that synthetic messages, paths, names, request data, tokens, cookies, notes and environment values stayed out of the response, preview and clipboard. The [unit tests](tests/diagnostics.test.ts) covered unavailable backups, invalid codes, migration history and startup errors.
 
-### 10. Add a privacy preview for catalogue exports
+### 10. Add a privacy preview for catalogue exports ✅
 
-The [exporter](src/server/catalogue-export.ts) includes visibility, repository names, personal tags, and note counts. Show the full filtered row count, including other pages, and the number of private repositories. Offer **Public repositories only** and **Exclude personal tags**. Apply the same choices to CSV and JSON on the server.
+The [export preview](README.md#preview-a-catalogue-export) counts all filtered matches across pages and shows public, private and internal totals for the file. **Public repositories only** narrows the matches. **Exclude personal tags** removes the CSV column or JSON field. The [server](src/app/api/export/route.ts) checks for changes before downloading and applies both choices to either format.
 
-**Acceptance check** — Export a filtered catalogue spanning two pages with public and private entries. Both formats match the preview, omit excluded data, and retain the existing CSV formula protections.
+**Verified** — [Browser tests](e2e/catalogue-export.spec.ts) downloaded CSV and JSON for all four combinations of options from the second page of 53 matches. Both formats preserved the filtered order and excluded the requested data. [Unit tests](tests/catalogue-export.test.ts) checked changes with identical counts, empty CSV headers and spreadsheet formula protection.

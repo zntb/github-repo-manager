@@ -7,11 +7,13 @@ import { catalogueAccessLabels, catalogueHref, catalogueQuery, catalogueSyncLabe
 import { pageWindow, readPage } from "@/lib/pagination";
 import { syncFailureCause } from "@/lib/sync";
 import { loadCatalogue } from "@/server/catalogue";
+import { catalogueExportPreview } from "@/server/catalogue-export";
 import { savedCatalogueViews } from "@/server/catalogue-organization";
 import { openPageDatabase } from "@/server/db";
 import { syncAccounts } from "@/server/github/sync-selection";
 import { bulkState } from "@/server/github/bulk";
 import { BulkSync } from "./bulk-sync";
+import { CatalogueExport } from "./catalogue-export";
 import { RepositoryLink } from "./repository-link";
 import { SyncRecovery } from "./sync-recovery";
 import { RelativeTime } from "./relative-time";
@@ -22,7 +24,7 @@ import { DatabaseFailure } from "./recovery/database-failure";
 import { updateNotice } from "@/server/db/update";
 import { catalogueCheck } from "@/server/db/health";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Archive, Download, FileDown, Search } from "lucide-react";
+import { Archive, Download, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from "@/components/ui/empty";
@@ -96,7 +98,6 @@ export default async function CataloguePage({ searchParams }: {
   const stacks = options(catalogue.flatMap(entry => [entry.primary, ...entry.tags]), filters.stack);
   const personalTags = options(catalogue.flatMap(entry => entry.personalTags), filters.personalTag);
   const views = savedCatalogueViews(db);
-  const exportHref = `/api/export?format=csv${query ? `&${query}` : ""}`;
   const update = updateNotice();
   const check = catalogueCheck();
 
@@ -108,8 +109,7 @@ export default async function CataloguePage({ searchParams }: {
           <p>Browse your GitHub repositories and keep setup details in one place.</p>
         </div>
         <div className="inline-actions">
-          {catalogue.length > 0 && <a data-slot="button" className={buttonVariants({ variant: "outline", size: "lg" })}
-            href={exportHref} download><FileDown data-icon="inline-start" />Export CSV</a>}
+          {catalogue.length > 0 && <CatalogueExport query={query} preview={catalogueExportPreview(entries)} />}
           <Link data-slot="button" className={buttonVariants({ size: "lg" })} href="/import"><Download data-icon="inline-start" />Import repositories</Link>
         </div>
       </div>

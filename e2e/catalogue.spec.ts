@@ -119,7 +119,11 @@ test("exports the filtered catalogue as a download without secrets", async ({ ap
   expect(body).not.toContain("github_pat");
   const json = await (await page.request.get(`${app.origin}/api/export?format=json`)).json();
   expect(json.repositories).toContainEqual(expect.objectContaining({ fullName: "alpha/exported", notes: "0" }));
-  await expect(page.getByRole("link", { name: "Export CSV" })).toHaveAttribute("download", "");
+  const empty = await page.request.get(`${app.origin}/api/export?format=json&visibility=private&publicOnly=true`);
+  expect((await empty.json()).repositories).toEqual([]);
+  for (const invalid of ["publicOnly=yes", "excludePersonalTags=true&excludePersonalTags=false"]) {
+    expect((await page.request.get(`${app.origin}/api/export?${invalid}`)).status()).toBe(400);
+  }
 });
 
 test("keeps repository rows, filters and navigation usable on a narrow phone", async ({ app, page }) => {

@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { CatalogueEntry } from "../src/lib/catalogue";
 import { openDatabase } from "../src/server/db";
 import { notes, repositories } from "../src/server/db/schema";
-import { catalogueCsv, catalogueExportRows, catalogueNoteCounts, csvCell } from "../src/server/catalogue-export";
+import { catalogueCsv, catalogueExportPreview, catalogueExportRows, catalogueNoteCounts, csvCell } from "../src/server/catalogue-export";
 
 const entry: CatalogueEntry = {
   id: "local", nodeId: "stable", name: "core", fullName: "alpha/core", owner: "alpha",
@@ -25,6 +25,34 @@ test("export rows carry the catalogue fields without secrets", () => {
     modifiedOnGitHub: "2026-12-08T09:00:00.000Z", notes: "3",
   }]);
   expect(Object.keys(rows[0])).not.toContain("description");
+});
+
+test("the preview counts each visibility and detects changes even when counts stay the same", () => {
+  const entries: CatalogueEntry[] = [entry, { ...entry, id: "two", visibility: "internal" },
+    { ...entry, id: "three", visibility: "public" }];
+  const preview = catalogueExportPreview(entries);
+  expect(preview).toEqual({ total: 3, privateCount: 1, internalCount: 1, publicCount: 1, version: expect.any(String) });
+  expect(catalogueExportPreview([...entries])).toEqual(preview);
+  for (const change of [{ id: "replacement" }, { fullName: "alpha/renamed" }, { personalTags: ["new"] }]) {
+    expect(catalogueExportPreview([{ ...entry, ...change }, ...entries.slice(1)]).version).not.toBe(preview.version);
+  }
+});
+
+test("privacy choices work independently and keep CSV headers aligned for empty exports", () => {
+  const entries: CatalogueEntry[] = [entry, { ...entry, id: "two", visibility: "internal" },
+    { ...entry, id: "three", visibility: "public", primary: "=cmd" }];
+  const publicRows = catalogueExportRows(entries, new Map(), { publicOnly: true });
+  expect(publicRows).toMatchObject([{ visibility: "public", personalTags: "work stuff" }]);
+  const options = { excludePersonalTags: true };
+  const untagged = catalogueExportRows(entries, new Map(), options);
+  expect(untagged).toHaveLength(3);
+  for (const row of untagged) expect(row).not.toHaveProperty("personalTags");
+  const csv = catalogueCsv(untagged, options);
+  expect(csv).not.toContain("work stuff");
+  expect(csv).toContain("Stack tags,Favorite");
+  expect(csv).toContain("public,'=cmd,\"Next.js, TypeScript\",yes");
+  expect(catalogueCsv([], options)).toBe(csv.split("\r\n")[0] + "\r\n");
+  expect(catalogueExportRows([entry], new Map(), { publicOnly: true })).toEqual([]);
 });
 
 test("counts notes per repository and uses zero for rows without notes", () => {
