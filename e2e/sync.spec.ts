@@ -41,6 +41,14 @@ test("refreshes the default-branch commit while a local note is edited and prese
 
   await page.getByRole("link", { name: "Overview" }).click();
   await expect(page.getByText("Fixture commit", { exact: false })).toBeVisible();
+  const overviewUrl = page.url();
+  await page.context().route("https://github.com/**", route => route.fulfill({ body: "Fixture commit" }));
+  const popup = page.waitForEvent("popup");
+  await page.getByRole("link", { name: "aaaaaaa", exact: true }).click();
+  const commitPage = await popup;
+  await expect(commitPage).toHaveURL(`https://github.com/alpha/core/commit/${"a".repeat(40)}`);
+  await commitPage.close();
+  await expect(page).toHaveURL(overviewUrl);
   const recentSync = /^(Just now|\d+ minutes? ago)$/;
   const lastAttempt = /Last attempt (Just now|\d+ minutes? ago)/;
   await expect(page.getByText(recentSync).first()).toBeVisible();

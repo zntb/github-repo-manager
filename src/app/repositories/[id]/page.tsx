@@ -78,7 +78,7 @@ export default async function RepositoryPage({ params, searchParams }: {
           <div><dt>Modified on GitHub</dt><dd><LocalDate value={repository.githubUpdatedAt} /></dd></div>
           <div><dt>Last pushed on GitHub</dt><dd><LocalDate value={repository.githubPushedAt} /></dd></div>
           <div><dt>Latest default-branch commit</dt><dd>{sync?.commitSha && sync.commitUrl ?
-            <><a href={sync.commitUrl} rel="noreferrer"><code>{sync.commitSha.slice(0, 7)}</code></a> {sync.commitSubject}
+            <><a href={sync.commitUrl} target="_blank" rel="noopener noreferrer"><code>{sync.commitSha.slice(0, 7)}</code></a> {sync.commitSubject}
               {sync.commitState === "stale" && <span> · stale snapshot</span>}</> :
             sync?.commitState === "empty" ? "Repository is empty" : "Unavailable"}</dd></div>
           <div><dt>Latest default-branch commit date</dt><dd><LocalDate value={sync?.commitDate} /></dd></div>
